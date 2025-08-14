@@ -5,7 +5,7 @@ import Combine
 @MainActor
 @Observable
 class AppModel {
-    let physicsManager = PhysicsManager()
+    let physicsManager: PhysicsManager
     
     var dropHeight: Float = 0.5
     var ballRadius: Float = 0.05
@@ -14,12 +14,14 @@ class AppModel {
     var angularDamping: Float = 0.0
     var staticFriction: Float = 0.5
     var dynamicFriction: Float = 0.5
+    var restitution: Float = 1.0
     
     var bounceCount: Int = 0
     
     private var cancellable: AnyCancellable?
     
-    init() {
+    init(worldScale: Float = 100.0) {
+        self.physicsManager = PhysicsManager(worldScale: worldScale)
         cancellable = physicsManager.$bounceCount
             .receive(on: DispatchQueue.main)
             .sink { [weak self] newCount in
@@ -32,7 +34,8 @@ class AppModel {
             staticFriction: staticFriction,
             dynamicFriction: dynamicFriction,
             linearDamping: linearDamping,
-            angularDamping: angularDamping
+            angularDamping: angularDamping,
+            restitution: restitution
         )
     }
 }
