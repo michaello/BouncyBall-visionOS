@@ -1,2 +1,7 @@
 # References folder
 references/
+.firecrawl/
+.env
+__pycache__/
+*.pyc
+*.bak
