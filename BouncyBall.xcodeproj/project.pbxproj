@@ -11,11 +11,85 @@
 /* End PBXBuildFile section */
 
 /* Begin PBXFileReference section */
+		273E0F662E4DB53200CAA1E5 /* BouncyBall-iOS.app */ = {isa = PBXFileReference; explicitFileType = wrapper.application; includeInIndex = 0; path = "BouncyBall-iOS.app"; sourceTree = BUILT_PRODUCTS_DIR; };
+		FE83DB8CBFEE468BB33B317E /* BouncyBall-iPad.app */ = {isa = PBXFileReference; explicitFileType = wrapper.application; includeInIndex = 0; path = "BouncyBall-iPad.app"; sourceTree = BUILT_PRODUCTS_DIR; };
 		27B874A02E1D04460099308D /* BouncyBall.app */ = {isa = PBXFileReference; explicitFileType = wrapper.application; includeInIndex = 0; path = BouncyBall.app; sourceTree = BUILT_PRODUCTS_DIR; };
 		27B874A42E1D04460099308D /* RealityKitContent */ = {isa = PBXFileReference; lastKnownFileType = wrapper; path = RealityKitContent; sourceTree = "<group>"; };
 /* End PBXFileReference section */
 
 /* Begin PBXFileSystemSynchronizedBuildFileExceptionSet section */
+		273E0F742E4DB54600CAA1E5 /* Exceptions for "BouncyBall" folder in "BouncyBall-iOS" target */ = {
+			isa = PBXFileSystemSynchronizedBuildFileExceptionSet;
+			membershipExceptions = (
+				AppModel.swift,
+				ContentView.swift,
+				iOS/ContentView_iOS.swift,
+				iOS/ControlsSections_iOS.swift,
+				iOS/ControlsView_iOS.swift,
+				iOS/MultiSimView_iOS.swift,
+				iOS/PhonePaddleReceiverPanel_iOS.swift,
+				iOS/PhonePaddleReceiver_iOS.swift,
+				iOS/SingleBallBottomControlBar_iOS.swift,
+				iOS/SingleBallExperienceView_iOS.swift,
+				iOS/SingleBallStatusPanel_iOS.swift,
+				MultiSimView.swift,
+				MultiSimViewRestitution.swift,
+				MultiSimRealismControlPanel.swift,
+				MultiSimRealismLanes.swift,
+				MultiSimViewRealism.swift,
+				MultiSimViewScales.swift,
+				Physics/PhysicsManager.swift,
+				Physics/PhysicsManagerCustomCollision.swift,
+				Physics/PhysicsManagerCustomMotion.swift,
+				Physics/PhysicsManagerEntities.swift,
+				Physics/PhysicsManagerHybridMotion.swift,
+				Physics/PhysicsManagerNativeCollision.swift,
+				Physics/PhysicsManagerNativeMotion.swift,
+				Physics/PhysicsManagerNativeMotionTracking.swift,
+				Physics/PhysicsManagerScene.swift,
+				Physics/RealityContentProtocol.swift,
+				Physics/TableTennisPhysicsController.swift,
+				Physics/TableTennisPhysicsControllerCollision.swift,
+				Physics/TableTennisPhysicsControllerContacts.swift,
+				Physics/TableTennisPhysicsControllerState.swift,
+				Shared/PaddleControllerClient.swift,
+				Shared/PaddleControllerMessages.swift,
+				Shared/PaddleControllerNetworking.swift,
+				Shared/PaddleControllerServer.swift,
+				SimulationConfig.swift,
+				SimulationLaneOverlay.swift,
+				SimulationLaneView.swift,
+			);
+			target = 273E0F652E4DB53200CAA1E5 /* BouncyBall-iOS */;
+		};
+		273E0F752E4DC00100CAA1E5 /* Exceptions for "BouncyBall-iOS" folder in "BouncyBall-iOS" target */ = {
+			isa = PBXFileSystemSynchronizedBuildFileExceptionSet;
+			membershipExceptions = (
+				Info.plist,
+			);
+			target = 273E0F652E4DB53200CAA1E5 /* BouncyBall-iOS */;
+		};
+		CFF63F24D1DA4F758D0F5A87 /* Exceptions for "BouncyBall" folder in "BouncyBall-iPad" target */ = {
+			isa = PBXFileSystemSynchronizedBuildFileExceptionSet;
+			membershipExceptions = (
+				Physics/TableTennisPhysicsController.swift,
+				Physics/TableTennisPhysicsControllerCollision.swift,
+				Physics/TableTennisPhysicsControllerContacts.swift,
+				Physics/TableTennisPhysicsControllerState.swift,
+				Shared/PaddleControllerClient.swift,
+				Shared/PaddleControllerMessages.swift,
+				Shared/PaddleControllerNetworking.swift,
+				Shared/PaddleControllerServer.swift,
+			);
+			target = 6BE827775B304586B06C2FED /* BouncyBall-iPad */;
+		};
+		36E4C7A12C5E4A8185F6D725 /* Exceptions for "BouncyBall-iPad" folder in "BouncyBall-iPad" target */ = {
+			isa = PBXFileSystemSynchronizedBuildFileExceptionSet;
+			membershipExceptions = (
+				Info.plist,
+			);
+			target = 6BE827775B304586B06C2FED /* BouncyBall-iPad */;
+		};
 		27B874B42E1D04470099308D /* Exceptions for "BouncyBall" folder in "BouncyBall" target */ = {
 			isa = PBXFileSystemSynchronizedBuildFileExceptionSet;
 			membershipExceptions = (
@@ -26,10 +100,28 @@
 /* End PBXFileSystemSynchronizedBuildFileExceptionSet section */
 
 /* Begin PBXFileSystemSynchronizedRootGroup section */
+		273E0F672E4DB53200CAA1E5 /* BouncyBall-iOS */ = {
+			isa = PBXFileSystemSynchronizedRootGroup;
+			exceptions = (
+				273E0F752E4DC00100CAA1E5 /* Exceptions for "BouncyBall-iOS" folder in "BouncyBall-iOS" target */,
+			);
+			path = "BouncyBall-iOS";
+			sourceTree = "<group>";
+		};
+		0A56AF62FD6B4C48B4272F4F /* BouncyBall-iPad */ = {
+			isa = PBXFileSystemSynchronizedRootGroup;
+			exceptions = (
+				36E4C7A12C5E4A8185F6D725 /* Exceptions for "BouncyBall-iPad" folder in "BouncyBall-iPad" target */,
+			);
+			path = "BouncyBall-iPad";
+			sourceTree = "<group>";
+		};
 		27B874A22E1D04460099308D /* BouncyBall */ = {
 			isa = PBXFileSystemSynchronizedRootGroup;
 			exceptions = (
 				27B874B42E1D04470099308D /* Exceptions for "BouncyBall" folder in "BouncyBall" target */,
+				273E0F742E4DB54600CAA1E5 /* Exceptions for "BouncyBall" folder in "BouncyBall-iOS" target */,
+				CFF63F24D1DA4F758D0F5A87 /* Exceptions for "BouncyBall" folder in "BouncyBall-iPad" target */,
 			);
 			path = BouncyBall;
 			sourceTree = "<group>";
@@ -37,6 +129,20 @@
 /* End PBXFileSystemSynchronizedRootGroup section */
 
 /* Begin PBXFrameworksBuildPhase section */
+		273E0F632E4DB53200CAA1E5 /* Frameworks */ = {
+			isa = PBXFrameworksBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+		6A5E906B960F4D8190AC0481 /* Frameworks */ = {
+			isa = PBXFrameworksBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
 		27B8749D2E1D04460099308D /* Frameworks */ = {
 			isa = PBXFrameworksBuildPhase;
 			buildActionMask = 2147483647;
@@ -53,6 +159,8 @@
 			children = (
 				27B874A22E1D04460099308D /* BouncyBall */,
 				27B874A32E1D04460099308D /* Packages */,
+				273E0F672E4DB53200CAA1E5 /* BouncyBall-iOS */,
+				0A56AF62FD6B4C48B4272F4F /* BouncyBall-iPad */,
 				27B874A12E1D04460099308D /* Products */,
 			);
 			sourceTree = "<group>";
@@ -61,6 +169,8 @@
 			isa = PBXGroup;
 			children = (
 				27B874A02E1D04460099308D /* BouncyBall.app */,
+				273E0F662E4DB53200CAA1E5 /* BouncyBall-iOS.app */,
+				FE83DB8CBFEE468BB33B317E /* BouncyBall-iPad.app */,
 			);
 			name = Products;
 			sourceTree = "<group>";
@@ -76,6 +186,50 @@
 /* End PBXGroup section */
 
 /* Begin PBXNativeTarget section */
+		273E0F652E4DB53200CAA1E5 /* BouncyBall-iOS */ = {
+			isa = PBXNativeTarget;
+			buildConfigurationList = 273E0F702E4DB53200CAA1E5 /* Build configuration list for PBXNativeTarget "BouncyBall-iOS" */;
+			buildPhases = (
+				273E0F622E4DB53200CAA1E5 /* Sources */,
+				273E0F632E4DB53200CAA1E5 /* Frameworks */,
+				273E0F642E4DB53200CAA1E5 /* Resources */,
+			);
+			buildRules = (
+			);
+			dependencies = (
+			);
+			fileSystemSynchronizedGroups = (
+				273E0F672E4DB53200CAA1E5 /* BouncyBall-iOS */,
+			);
+			name = "BouncyBall-iOS";
+			packageProductDependencies = (
+			);
+			productName = "BouncyBall-iOS";
+			productReference = 273E0F662E4DB53200CAA1E5 /* BouncyBall-iOS.app */;
+			productType = "com.apple.product-type.application";
+		};
+		6BE827775B304586B06C2FED /* BouncyBall-iPad */ = {
+			isa = PBXNativeTarget;
+			buildConfigurationList = FA692E830E06471A84F75023 /* Build configuration list for PBXNativeTarget "BouncyBall-iPad" */;
+			buildPhases = (
+				82757CCBA06443C38E72583E /* Sources */,
+				6A5E906B960F4D8190AC0481 /* Frameworks */,
+				AB9FAE2477C34A998A122F4E /* Resources */,
+			);
+			buildRules = (
+			);
+			dependencies = (
+			);
+			fileSystemSynchronizedGroups = (
+				0A56AF62FD6B4C48B4272F4F /* BouncyBall-iPad */,
+			);
+			name = "BouncyBall-iPad";
+			packageProductDependencies = (
+			);
+			productName = "BouncyBall-iPad";
+			productReference = FE83DB8CBFEE468BB33B317E /* BouncyBall-iPad.app */;
+			productType = "com.apple.product-type.application";
+		};
 		27B8749F2E1D04460099308D /* BouncyBall */ = {
 			isa = PBXNativeTarget;
 			buildConfigurationList = 27B874B52E1D04470099308D /* Build configuration list for PBXNativeTarget "BouncyBall" */;
@@ -109,6 +263,12 @@
 				LastSwiftUpdateCheck = 2600;
 				LastUpgradeCheck = 2600;
 				TargetAttributes = {
+					273E0F652E4DB53200CAA1E5 = {
+						CreatedOnToolsVersion = 26.0;
+					};
+					6BE827775B304586B06C2FED = {
+						CreatedOnToolsVersion = 26.0;
+					};
 					27B8749F2E1D04460099308D = {
 						CreatedOnToolsVersion = 26.0;
 					};
@@ -129,11 +289,27 @@
 			projectRoot = "";
 			targets = (
 				27B8749F2E1D04460099308D /* BouncyBall */,
+				273E0F652E4DB53200CAA1E5 /* BouncyBall-iOS */,
+				6BE827775B304586B06C2FED /* BouncyBall-iPad */,
 			);
 		};
 /* End PBXProject section */
 
 /* Begin PBXResourcesBuildPhase section */
+		273E0F642E4DB53200CAA1E5 /* Resources */ = {
+			isa = PBXResourcesBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+		AB9FAE2477C34A998A122F4E /* Resources */ = {
+			isa = PBXResourcesBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
 		27B8749E2E1D04460099308D /* Resources */ = {
 			isa = PBXResourcesBuildPhase;
 			buildActionMask = 2147483647;
@@ -144,6 +320,20 @@
 /* End PBXResourcesBuildPhase section */
 
 /* Begin PBXSourcesBuildPhase section */
+		273E0F622E4DB53200CAA1E5 /* Sources */ = {
+			isa = PBXSourcesBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+		82757CCBA06443C38E72583E /* Sources */ = {
+			isa = PBXSourcesBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
 		27B8749C2E1D04460099308D /* Sources */ = {
 			isa = PBXSourcesBuildPhase;
 			buildActionMask = 2147483647;
@@ -154,7 +344,7 @@
 /* End PBXSourcesBuildPhase section */
 
 /* Begin XCBuildConfiguration section */
-		27B874B62E1D04470099308D /* Debug */ = {
+		273E0F6E2E4DB53200CAA1E5 /* Debug */ = {
 			isa = XCBuildConfiguration;
 			buildSettings = {
 				ASSETCATALOG_COMPILER_APPICON_NAME = AppIcon;
@@ -164,28 +354,169 @@
 				DEVELOPMENT_TEAM = AS5AAW6A59;
 				ENABLE_PREVIEWS = YES;
 				GENERATE_INFOPLIST_FILE = YES;
-				INFOPLIST_FILE = "$(TARGET_NAME)/Info.plist";
+				INFOPLIST_FILE = "BouncyBall-iOS/Info.plist";
+				INFOPLIST_KEY_NSCameraUsageDescription = CAMERA_USAGE_DESCRIPTION;
+				INFOPLIST_KEY_UIApplicationSupportsIndirectInputEvents = YES;
+				INFOPLIST_KEY_UILaunchScreen_Generation = YES;
+				INFOPLIST_KEY_UIRequiredDeviceCapabilities = arkit;
+				INFOPLIST_KEY_UIStatusBarHidden = YES;
+				INFOPLIST_KEY_UISupportedInterfaceOrientations_iPad = "UIInterfaceOrientationPortrait UIInterfaceOrientationPortraitUpsideDown UIInterfaceOrientationLandscapeLeft UIInterfaceOrientationLandscapeRight";
+				INFOPLIST_KEY_UISupportedInterfaceOrientations_iPhone = "UIInterfaceOrientationPortrait UIInterfaceOrientationLandscapeLeft UIInterfaceOrientationLandscapeRight";
+				IPHONEOS_DEPLOYMENT_TARGET = 18.0;
 				LD_RUNPATH_SEARCH_PATHS = (
 					"$(inherited)",
 					"@executable_path/Frameworks",
 				);
 				MARKETING_VERSION = 1.0;
-				PRODUCT_BUNDLE_IDENTIFIER = com.MP.BouncyBall;
+				PRODUCT_BUNDLE_IDENTIFIER = "com.MP.BouncyBall-iOS";
 				PRODUCT_NAME = "$(TARGET_NAME)";
+				SDKROOT = iphoneos;
 				STRING_CATALOG_GENERATE_SYMBOLS = YES;
-				SUPPORTED_PLATFORMS = "xros xrsimulator";
+				SWIFT_APPROACHABLE_CONCURRENCY = YES;
 				SWIFT_DEFAULT_ACTOR_ISOLATION = MainActor;
 				SWIFT_EMIT_LOC_STRINGS = YES;
 				SWIFT_UPCOMING_FEATURE_MEMBER_IMPORT_VISIBILITY = YES;
 				SWIFT_VERSION = 5.0;
-				TARGETED_DEVICE_FAMILY = 7;
+				TARGETED_DEVICE_FAMILY = "1,2";
+			};
+			name = Debug;
+		};
+		273E0F6F2E4DB53200CAA1E5 /* Release */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				ASSETCATALOG_COMPILER_APPICON_NAME = AppIcon;
+				ASSETCATALOG_COMPILER_GLOBAL_ACCENT_COLOR_NAME = AccentColor;
+				CODE_SIGN_STYLE = Automatic;
+				CURRENT_PROJECT_VERSION = 1;
+				DEVELOPMENT_TEAM = AS5AAW6A59;
+				ENABLE_PREVIEWS = YES;
+				GENERATE_INFOPLIST_FILE = YES;
+				INFOPLIST_FILE = "BouncyBall-iOS/Info.plist";
+				INFOPLIST_KEY_NSCameraUsageDescription = CAMERA_USAGE_DESCRIPTION;
+				INFOPLIST_KEY_UIApplicationSupportsIndirectInputEvents = YES;
+				INFOPLIST_KEY_UILaunchScreen_Generation = YES;
+				INFOPLIST_KEY_UIRequiredDeviceCapabilities = arkit;
+				INFOPLIST_KEY_UIStatusBarHidden = YES;
+				INFOPLIST_KEY_UISupportedInterfaceOrientations_iPad = "UIInterfaceOrientationPortrait UIInterfaceOrientationPortraitUpsideDown UIInterfaceOrientationLandscapeLeft UIInterfaceOrientationLandscapeRight";
+				INFOPLIST_KEY_UISupportedInterfaceOrientations_iPhone = "UIInterfaceOrientationPortrait UIInterfaceOrientationLandscapeLeft UIInterfaceOrientationLandscapeRight";
+				IPHONEOS_DEPLOYMENT_TARGET = 18.0;
+				LD_RUNPATH_SEARCH_PATHS = (
+					"$(inherited)",
+					"@executable_path/Frameworks",
+				);
+				MARKETING_VERSION = 1.0;
+				PRODUCT_BUNDLE_IDENTIFIER = "com.MP.BouncyBall-iOS";
+				PRODUCT_NAME = "$(TARGET_NAME)";
+				SDKROOT = iphoneos;
+				STRING_CATALOG_GENERATE_SYMBOLS = YES;
+				SWIFT_APPROACHABLE_CONCURRENCY = YES;
+				SWIFT_DEFAULT_ACTOR_ISOLATION = MainActor;
+				SWIFT_EMIT_LOC_STRINGS = YES;
+				SWIFT_UPCOMING_FEATURE_MEMBER_IMPORT_VISIBILITY = YES;
+				SWIFT_VERSION = 5.0;
+				TARGETED_DEVICE_FAMILY = "1,2";
+			};
+			name = Release;
+		};
+		50AD34BF364042D8B4793E13 /* Debug */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				ASSETCATALOG_COMPILER_APPICON_NAME = "";
+				CODE_SIGN_STYLE = Automatic;
+				CURRENT_PROJECT_VERSION = 1;
+				DEVELOPMENT_TEAM = AS5AAW6A59;
+				ENABLE_PREVIEWS = YES;
+				GENERATE_INFOPLIST_FILE = YES;
+				INFOPLIST_FILE = "BouncyBall-iPad/Info.plist";
+				INFOPLIST_KEY_UIApplicationSupportsIndirectInputEvents = YES;
+				INFOPLIST_KEY_UILaunchScreen_Generation = YES;
+				INFOPLIST_KEY_UIStatusBarHidden = YES;
+				INFOPLIST_KEY_UISupportedInterfaceOrientations_iPad = "UIInterfaceOrientationLandscapeLeft UIInterfaceOrientationLandscapeRight UIInterfaceOrientationPortrait UIInterfaceOrientationPortraitUpsideDown";
+				IPHONEOS_DEPLOYMENT_TARGET = 18.0;
+				LD_RUNPATH_SEARCH_PATHS = (
+					"$(inherited)",
+					"@executable_path/Frameworks",
+				);
+				MARKETING_VERSION = 1.0;
+				PRODUCT_BUNDLE_IDENTIFIER = "com.MP.BouncyBall-iPad";
+				PRODUCT_NAME = "$(TARGET_NAME)";
+				SDKROOT = iphoneos;
+				STRING_CATALOG_GENERATE_SYMBOLS = YES;
+				SUPPORTED_PLATFORMS = "iphoneos iphonesimulator";
+				SWIFT_APPROACHABLE_CONCURRENCY = YES;
+				SWIFT_EMIT_LOC_STRINGS = YES;
+				SWIFT_UPCOMING_FEATURE_MEMBER_IMPORT_VISIBILITY = YES;
+				SWIFT_VERSION = 5.0;
+				TARGETED_DEVICE_FAMILY = 2;
+			};
+			name = Debug;
+		};
+		095E95784FF143E7A00EA2D7 /* Release */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				ASSETCATALOG_COMPILER_APPICON_NAME = "";
+				CODE_SIGN_STYLE = Automatic;
+				CURRENT_PROJECT_VERSION = 1;
+				DEVELOPMENT_TEAM = AS5AAW6A59;
+				ENABLE_PREVIEWS = YES;
+				GENERATE_INFOPLIST_FILE = YES;
+				INFOPLIST_FILE = "BouncyBall-iPad/Info.plist";
+				INFOPLIST_KEY_UIApplicationSupportsIndirectInputEvents = YES;
+				INFOPLIST_KEY_UILaunchScreen_Generation = YES;
+				INFOPLIST_KEY_UIStatusBarHidden = YES;
+				INFOPLIST_KEY_UISupportedInterfaceOrientations_iPad = "UIInterfaceOrientationLandscapeLeft UIInterfaceOrientationLandscapeRight UIInterfaceOrientationPortrait UIInterfaceOrientationPortraitUpsideDown";
+				IPHONEOS_DEPLOYMENT_TARGET = 18.0;
+				LD_RUNPATH_SEARCH_PATHS = (
+					"$(inherited)",
+					"@executable_path/Frameworks",
+				);
+				MARKETING_VERSION = 1.0;
+				PRODUCT_BUNDLE_IDENTIFIER = "com.MP.BouncyBall-iPad";
+				PRODUCT_NAME = "$(TARGET_NAME)";
+				SDKROOT = iphoneos;
+				STRING_CATALOG_GENERATE_SYMBOLS = YES;
+				SUPPORTED_PLATFORMS = "iphoneos iphonesimulator";
+				SWIFT_APPROACHABLE_CONCURRENCY = YES;
+				SWIFT_EMIT_LOC_STRINGS = YES;
+				SWIFT_UPCOMING_FEATURE_MEMBER_IMPORT_VISIBILITY = YES;
+				SWIFT_VERSION = 5.0;
+				TARGETED_DEVICE_FAMILY = 2;
+			};
+			name = Release;
+		};
+		27B874B62E1D04470099308D /* Debug */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				ASSETCATALOG_COMPILER_APPICON_NAME = "";
+				ASSETCATALOG_COMPILER_GLOBAL_ACCENT_COLOR_NAME = AccentColor;
+				CODE_SIGN_STYLE = Automatic;
+				CURRENT_PROJECT_VERSION = 1;
+				DEVELOPMENT_TEAM = AS5AAW6A59;
+				ENABLE_PREVIEWS = YES;
+				GENERATE_INFOPLIST_FILE = YES;
+				INFOPLIST_FILE = "$(TARGET_NAME)/Info.plist";
+				IPHONEOS_DEPLOYMENT_TARGET = 18.0;
+				LD_RUNPATH_SEARCH_PATHS = (
+					"$(inherited)",
+					"@executable_path/Frameworks",
+				);
+				MARKETING_VERSION = 1.0;
+				PRODUCT_BUNDLE_IDENTIFIER = com.test.BouncyBall;
+				PRODUCT_NAME = "$(TARGET_NAME)";
+				STRING_CATALOG_GENERATE_SYMBOLS = YES;
+				SUPPORTED_PLATFORMS = "iphoneos iphonesimulator xros xrsimulator";
+				SWIFT_DEFAULT_ACTOR_ISOLATION = MainActor;
+				SWIFT_EMIT_LOC_STRINGS = YES;
+				SWIFT_UPCOMING_FEATURE_MEMBER_IMPORT_VISIBILITY = YES;
+				SWIFT_VERSION = 5.0;
+				TARGETED_DEVICE_FAMILY = "1,2,7";
 			};
 			name = Debug;
 		};
 		27B874B72E1D04470099308D /* Release */ = {
 			isa = XCBuildConfiguration;
 			buildSettings = {
-				ASSETCATALOG_COMPILER_APPICON_NAME = AppIcon;
+				ASSETCATALOG_COMPILER_APPICON_NAME = "";
 				ASSETCATALOG_COMPILER_GLOBAL_ACCENT_COLOR_NAME = AccentColor;
 				CODE_SIGN_STYLE = Automatic;
 				CURRENT_PROJECT_VERSION = 1;
@@ -193,20 +524,21 @@
 				ENABLE_PREVIEWS = YES;
 				GENERATE_INFOPLIST_FILE = YES;
 				INFOPLIST_FILE = "$(TARGET_NAME)/Info.plist";
+				IPHONEOS_DEPLOYMENT_TARGET = 18.0;
 				LD_RUNPATH_SEARCH_PATHS = (
 					"$(inherited)",
 					"@executable_path/Frameworks",
 				);
 				MARKETING_VERSION = 1.0;
-				PRODUCT_BUNDLE_IDENTIFIER = com.MP.BouncyBall;
+				PRODUCT_BUNDLE_IDENTIFIER = com.test.BouncyBall;
 				PRODUCT_NAME = "$(TARGET_NAME)";
 				STRING_CATALOG_GENERATE_SYMBOLS = YES;
-				SUPPORTED_PLATFORMS = "xros xrsimulator";
+				SUPPORTED_PLATFORMS = "iphoneos iphonesimulator xros xrsimulator";
 				SWIFT_DEFAULT_ACTOR_ISOLATION = MainActor;
 				SWIFT_EMIT_LOC_STRINGS = YES;
 				SWIFT_UPCOMING_FEATURE_MEMBER_IMPORT_VISIBILITY = YES;
 				SWIFT_VERSION = 5.0;
-				TARGETED_DEVICE_FAMILY = 7;
+				TARGETED_DEVICE_FAMILY = "1,2,7";
 			};
 			name = Release;
 		};
@@ -334,6 +666,24 @@
 /* End XCBuildConfiguration section */
 
 /* Begin XCConfigurationList section */
+		273E0F702E4DB53200CAA1E5 /* Build configuration list for PBXNativeTarget "BouncyBall-iOS" */ = {
+			isa = XCConfigurationList;
+			buildConfigurations = (
+				273E0F6E2E4DB53200CAA1E5 /* Debug */,
+				273E0F6F2E4DB53200CAA1E5 /* Release */,
+			);
+			defaultConfigurationIsVisible = 0;
+			defaultConfigurationName = Release;
+		};
+		FA692E830E06471A84F75023 /* Build configuration list for PBXNativeTarget "BouncyBall-iPad" */ = {
+			isa = XCConfigurationList;
+			buildConfigurations = (
+				50AD34BF364042D8B4793E13 /* Debug */,
+				095E95784FF143E7A00EA2D7 /* Release */,
+			);
+			defaultConfigurationIsVisible = 0;
+			defaultConfigurationName = Release;
+		};
 		27B8749B2E1D04460099308D /* Build configuration list for PBXProject "BouncyBall" */ = {
 			isa = XCConfigurationList;
 			buildConfigurations = (
