@@ -1,0 +1,107 @@
+#if !os(visionOS)
+import SwiftUI
+import RealityKit
+import UIKit
+import os
+import simd
+
+extension iPadTableTennisHostModel {
+    func detectActivePaddleHit(now: TimeInterval) {
+        switch inputMode {
+        case .phone:
+            detectPhoneHit(now: now)
+        case .cameraHand:
+            detectCameraHit(now: now)
+        case .debug:
+            if debugScenario == .smash {
+                detectCameraHit(now: now)
+            } else {
+                setCameraHitResult("replay-only")
+            }
+        case .manual:
+            break
+        }
+    }
+
+    func incomingBallIsPlayable(near paddlePosition: SIMD3<Float>, maxDistance: Float) -> Bool {
+        let distance = ballDistance(to: paddlePosition)
+        return distance < maxDistance && (simulation.velocity.x < 0.35 || simulation.position.x < -0.45)
+    }
+
+    func ballDistance(to paddlePosition: SIMD3<Float>) -> Float {
+        length(SIMD3<Float>(
+            simulation.position.x - paddlePosition.x,
+            (simulation.position.y - paddlePosition.y) * 0.85,
+            (simulation.position.z - paddlePosition.z) * 1.1
+        ))
+    }
+
+    func applyHit(direction: SIMD3<Float>, speed: Float, spin: SIMD3<Float>, label: String) {
+        simulation.applyHandHit(direction: direction, speed: speed, spin: spin)
+        paused = false
+        lastContact = label
+        status = label
+        logger.info("hit label=\(label, privacy: .public) speed=\(speed, privacy: .public)")
+    }
+
+    func syncBall() {
+        ballEntity?.position = simulation.position
+        ballEntity?.orientation = simulation.orientation
+    }
+
+    func movePaddle(
+        to position: SIMD3<Float>,
+        orientation: simd_quatf,
+        positionBlend: Float = 0.46,
+        orientationBlend: Float = 0.36
+    ) {
+        guard let paddle = paddleEntity else { return }
+        paddle.position = mix(paddle.position, position, t: positionBlend)
+        paddle.orientation = simd_slerp(paddle.orientation, orientation, orientationBlend)
+    }
+
+    func resetCameraTrackingState() {
+        latestCameraControlSample = nil
+        lastProcessedCameraSequence = nil
+        cameraPaddleTargetPosition = nil
+        cameraPaddleTargetOrientation = nil
+        cameraDepthControlDelta = 0
+        cameraFilter.reset()
+    }
+
+    func moveCameraPaddleTowardTarget(positionBlend: Float, orientationBlend: Float, verticalBlend: Float? = nil) {
+        guard let position = cameraPaddleTargetPosition,
+              let orientation = cameraPaddleTargetOrientation,
+              let paddle = paddleEntity else { return }
+        let clampedPositionBlend = clampFloat(positionBlend, 0, 1)
+        let clampedVerticalBlend = clampFloat(verticalBlend ?? positionBlend, 0, 1)
+        let desiredPosition = SIMD3<Float>(
+            paddle.position.x + (position.x - paddle.position.x) * clampedPositionBlend,
+            paddle.position.y + (position.y - paddle.position.y) * clampedVerticalBlend,
+            paddle.position.z + (position.z - paddle.position.z) * clampedPositionBlend
+        )
+        let delta = desiredPosition - paddle.position
+        let distance = length(delta)
+        let maxRenderedStep: Float = 0.18
+        if distance > maxRenderedStep, distance > 0.0001 {
+            paddle.position += simd_normalize(delta) * maxRenderedStep
+        } else {
+            paddle.position = desiredPosition
+        }
+        paddle.orientation = simd_slerp(paddle.orientation, orientation, orientationBlend)
+    }
+
+    func limitedCameraTargetPosition(_ position: SIMD3<Float>, confidence: Float) -> SIMD3<Float> {
+        guard let previous = cameraPaddleTargetPosition else { return position }
+        let confidenceFactor = clampFloat((confidence - 0.24) / 0.52, 0, 1)
+        let maxDepthStep: Float = 0.035 + confidenceFactor * 0.055
+        let maxVerticalStep: Float = 0.14 + confidenceFactor * 0.22
+        let maxLateralStep: Float = 0.10 + confidenceFactor * 0.16
+        return SIMD3<Float>(
+            previous.x + clampFloat(position.x - previous.x, -maxDepthStep, maxDepthStep),
+            previous.y + clampFloat(position.y - previous.y, -maxVerticalStep, maxVerticalStep),
+            previous.z + clampFloat(position.z - previous.z, -maxLateralStep, maxLateralStep)
+        )
+    }
+}
+#endif

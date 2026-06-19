@@ -1,0 +1,14 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0">
+<dict>
+	<key>NSCameraUsageDescription</key>
+	<string>BouncyBall uses the iPad camera to track hand pose for experimental paddle control.</string>
+	<key>NSLocalNetworkUsageDescription</key>
+	<string>BouncyBall uses the local network to pair with an iPhone paddle controller.</string>
+	<key>NSBonjourServices</key>
+	<array>
+		<string>_bouncy-paddle._tcp</string>
+	</array>
+</dict>
+</plist>
