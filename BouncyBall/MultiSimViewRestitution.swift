@@ -29,9 +29,11 @@ struct MultiSimViewRestitution: View {
             }
         }
         .padding(10)
+        #if os(visionOS)
         .ornament(visibility: .visible, attachmentAnchor: .scene(.trailing), contentAlignment: .top) {
             controlBar.padding(8).glassBackgroundEffect()
         }
+        #endif
     }
     
     private var controlBar: some View {

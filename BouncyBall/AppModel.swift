@@ -12,9 +12,9 @@ class AppModel {
     var hitForce: Float = 50.0
     var linearDamping: Float = 0.0
     var angularDamping: Float = 0.0
-    var staticFriction: Float = 0.5
-    var dynamicFriction: Float = 0.5
-    var restitution: Float = 1.0
+    var staticFriction: Float = 0.0
+    var dynamicFriction: Float = 0.0
+    var restitution: Float = 0.9
     
     var bounceCount: Int = 0
     

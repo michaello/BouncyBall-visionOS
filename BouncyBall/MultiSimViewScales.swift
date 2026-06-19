@@ -30,9 +30,11 @@ struct MultiSimViewScales: View {
             }
         }
         .padding(10)
+        #if os(visionOS)
         .ornament(visibility: .visible, attachmentAnchor: .scene(.trailing), contentAlignment: .top) {
             controlBar.padding(8).glassBackgroundEffect()
         }
+        #endif
     }
     
     private var controlBar: some View {
@@ -43,6 +45,12 @@ struct MultiSimViewScales: View {
     }
 }
 
+#if os(visionOS)
 #Preview(windowStyle: .volumetric) {
     MultiSimViewScales()
 }
+#else
+#Preview {
+    MultiSimViewScales()
+}
+#endif
