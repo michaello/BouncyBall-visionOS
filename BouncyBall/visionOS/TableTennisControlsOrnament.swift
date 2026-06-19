@@ -1,0 +1,73 @@
+#if os(visionOS)
+import SwiftUI
+
+struct TableTennisControlsOrnament: View {
+    @Environment(\.openImmersiveSpace) private var openImmersiveSpace
+    @Environment(\.dismissImmersiveSpace) private var dismissImmersiveSpace
+
+    @Bindable var model: TableTennisExperienceModel
+    @State private var attemptedAutomaticHandInputOpen = false
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 12) {
+            TableTennisControlsHeader(model: model)
+            TabView(selection: $model.selectedTab) {
+                TableTennisMatchControlsTab(model: model)
+                    .tabItem { Label(TableTennisControlTab.match.rawValue, systemImage: TableTennisControlTab.match.systemImage) }
+                    .tag(TableTennisControlTab.match)
+
+                TableTennisControllerControlsTab(model: model)
+                    .tabItem { Label(TableTennisControlTab.controller.rawValue, systemImage: TableTennisControlTab.controller.systemImage) }
+                    .tag(TableTennisControlTab.controller)
+
+                TableTennisTrainingControlsTab(model: model, onToggleHandInputSpace: toggleHandInputSpace)
+                    .tabItem { Label(TableTennisControlTab.training.rawValue, systemImage: TableTennisControlTab.training.systemImage) }
+                    .tag(TableTennisControlTab.training)
+
+                TableTennisPhysicsControlsTab(model: model)
+                    .tabItem { Label(TableTennisControlTab.physics.rawValue, systemImage: TableTennisControlTab.physics.systemImage) }
+                    .tag(TableTennisControlTab.physics)
+
+                TableTennisDiagnosticsControlsTab(model: model)
+                    .tabItem { Label(TableTennisControlTab.diagnostics.rawValue, systemImage: TableTennisControlTab.diagnostics.systemImage) }
+                    .tag(TableTennisControlTab.diagnostics)
+            }
+        }
+        .padding(20)
+        .task {
+            await openHandInputSpaceIfNeeded()
+        }
+    }
+
+    private func toggleHandInputSpace() {
+        Task {
+            if model.handInputSpaceOpen {
+                await dismissImmersiveSpace()
+                model.handInputSpaceOpen = false
+                model.stopHandTracking()
+            } else {
+                await openHandInputSpace()
+            }
+        }
+    }
+
+    private func openHandInputSpaceIfNeeded() async {
+        guard !attemptedAutomaticHandInputOpen, !model.handInputSpaceOpen else { return }
+        attemptedAutomaticHandInputOpen = true
+        await openHandInputSpace()
+    }
+
+    private func openHandInputSpace() async {
+        switch await openImmersiveSpace(id: "HandInputSpace") {
+        case .opened:
+            model.markHandInputSpaceOpened()
+        case .error:
+            model.markHandInputSpaceUnavailable("Immersive error")
+        case .userCancelled:
+            model.markHandInputSpaceUnavailable("Immersive cancelled")
+        @unknown default:
+            model.markHandInputSpaceUnavailable("Immersive unavailable")
+        }
+    }
+}
+#endif

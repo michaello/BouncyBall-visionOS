@@ -9,16 +9,29 @@ import SwiftUI
 
 @main
 struct BouncyBallApp: App {
+    #if os(visionOS)
+    @State private var tableTennisModel = TableTennisExperienceModel()
+    #endif
+
     var body: some Scene {
         WindowGroup {
-            // Switch between different test configurations:
-            // MultiSimView() // - Tests different restitution and damping values
-             MultiSimViewScales() // - Tests worldScale impact on sleep thresholds
-            // MultiSimViewRestitution() // - Tests different ball materials
-//            MultiSimView()
+            #if os(visionOS)
+            TableTennisAppView(model: tableTennisModel)
+            #else
+            // iOS: Use AR view with single simulation
+            ContentView()
+            #endif
         }
+        #if os(visionOS)
         .windowStyle(.volumetric)
-        .defaultSize(width: 3.0, height: 1.0, depth: 1.0, in: .meters)
+        .defaultSize(width: 1.25, height: 0.85, depth: 1.15, in: .meters)
         .windowResizability(.contentSize)
+        #endif
+
+        #if os(visionOS)
+        ImmersiveSpace(id: "HandInputSpace") {
+            TableTennisHandInputSpace(model: tableTennisModel)
+        }
+        #endif
     }
 }
