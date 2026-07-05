@@ -72,6 +72,14 @@ def vec_dot(a, b):
     return sum(a[i] * b[i] for i in range(3))
 
 
+def vec_cross(a, b):
+    return (
+        a[1] * b[2] - a[2] * b[1],
+        a[2] * b[0] - a[0] * b[2],
+        a[0] * b[1] - a[1] * b[0],
+    )
+
+
 def vec_norm(a):
     length = vec_len(a)
     if length <= 1e-9:
@@ -139,6 +147,41 @@ def axis_ranges(label, points):
     return lines
 
 
+def v3_any(record, keys):
+    for key in keys:
+        value = v3(record, key)
+        if value is not None:
+            return value
+    return None
+
+
+def axis_summary(points):
+    points = [p for p in points if p is not None]
+    if not points:
+        return None
+    ranges = []
+    for axis_index in range(3):
+        values = [point[axis_index] for point in points]
+        ranges.append(max(values) - min(values))
+    dominant_index = max(range(3), key=lambda index: ranges[index])
+    return {
+        "count": len(points),
+        "ranges": ranges,
+        "dominantAxis": ("x", "y", "z")[dominant_index],
+        "dominantRange": ranges[dominant_index],
+    }
+
+
+def signed_axis_excursion(points, axis_index):
+    points = [p for p in points if p is not None]
+    if len(points) < 2:
+        return (0.0, 0.0)
+    start = points[0][axis_index]
+    positive = max(point[axis_index] - start for point in points)
+    negative = min(point[axis_index] - start for point in points)
+    return positive, negative
+
+
 def quat_delta_degrees(a, b):
     if a is None or b is None:
         return None
@@ -153,6 +196,22 @@ def quat_delta_radians(a, b):
     dot = abs(sum(a[i] * b[i] for i in range(4)))
     dot = min(1.0, max(-1.0, dot))
     return 2.0 * math.acos(dot)
+
+
+def quat_act(q, v):
+    if q is None:
+        return v
+    x, y, z, w = q
+    t = (
+        2.0 * (y * v[2] - z * v[1]),
+        2.0 * (z * v[0] - x * v[2]),
+        2.0 * (x * v[1] - y * v[0]),
+    )
+    return (
+        v[0] + w * t[0] + (y * t[2] - z * t[1]),
+        v[1] + w * t[1] + (z * t[0] - x * t[2]),
+        v[2] + w * t[2] + (x * t[1] - y * t[0]),
+    )
 
 
 def read_records(path):
@@ -483,21 +542,163 @@ def print_replay_summary(replay):
         )
 
 
+def analyze_guided_capture(records):
+    grouped = collections.OrderedDict()
+    for record in records:
+        step_id = record.get("guidedStepId")
+        if not step_id:
+            continue
+        if record.get("guidedPhase") != "recording":
+            continue
+        if record.get("kind") not in ("handPose", "cameraFrame"):
+            continue
+        grouped.setdefault(step_id, []).append(record)
+
+    if not grouped:
+        print("guided capture: no recording frames")
+        return {"steps": [], "summary": {"stepCount": 0}}
+
+    axis_map = {"tableX": 0, "tableY": 1, "tableZ": 2}
+    steps = []
+    print("guided capture:")
+    for step_id, step_records in grouped.items():
+        first = step_records[0]
+        expected_axis = first.get("guidedExpectedPrimaryAxis") or "none"
+        expected_direction = int(first.get("guidedExpectedDirection") or 0)
+        behavior = first.get("guidedExpectedBehavior") or "unknown"
+        raw_points = [v3_any(record, ("rawPaddlePosition", "rawPoint")) for record in step_records]
+        mapped_points = [v3_any(record, ("mappedPaddlePosition", "targetPaddle", "limitedPoint")) for record in step_records]
+        rendered_points = [v3_any(record, ("renderedPaddlePosition", "renderedPaddle")) for record in step_records]
+        raw_summary = axis_summary(raw_points)
+        mapped_summary = axis_summary(mapped_points)
+        rendered_summary = axis_summary(rendered_points)
+        wall_times = [float(record.get("wallTime", 0.0)) for record in step_records]
+        gaps = [
+            max(0.0, wall_times[index] - wall_times[index - 1])
+            for index in range(1, len(wall_times))
+        ]
+        rendered_steps = [
+            dist(rendered_points[index], rendered_points[index - 1])
+            for index in range(1, len(rendered_points))
+            if rendered_points[index] is not None and rendered_points[index - 1] is not None
+        ]
+        lag_values = [
+            dist(mapped, rendered)
+            for mapped, rendered in zip(mapped_points, rendered_points)
+            if mapped is not None and rendered is not None
+        ]
+        normal_flips = 0
+        normals = [v3(record, "paddleFaceNormal") for record in step_records]
+        for index in range(1, len(normals)):
+            if normals[index - 1] is None or normals[index] is None:
+                continue
+            if vec_dot(vec_norm(normals[index - 1]), vec_norm(normals[index])) < 0.0:
+                normal_flips += 1
+
+        issues = []
+        axis_match = None
+        sign_match = None
+        expected_range = None
+        if expected_axis in axis_map and mapped_summary is not None:
+            axis_index = axis_map[expected_axis]
+            expected_range = mapped_summary["ranges"][axis_index]
+            dominant_range = max(mapped_summary["ranges"])
+            axis_match = expected_range >= dominant_range * 0.72 if dominant_range > 0 else False
+            if not axis_match:
+                issues.append("axis_mapping")
+            if expected_range < 0.055 and behavior in ("move", "sweep", "smash"):
+                issues.append("low_gain")
+            if expected_direction != 0:
+                positive, negative = signed_axis_excursion(mapped_points, axis_index)
+                directed = positive if expected_direction > 0 else abs(negative)
+                opposite = abs(negative) if expected_direction > 0 else positive
+                sign_match = directed >= max(0.025, opposite * 1.15)
+                if not sign_match:
+                    issues.append("sign_inversion")
+
+        if pct(lag_values, 0.95) is not None and pct(lag_values, 0.95) > 0.18:
+            issues.append("render_lag")
+        if pct(rendered_steps, 0.95) is not None and pct(rendered_steps, 0.95) > 0.075:
+            issues.append("jitter")
+        if normal_flips > 0:
+            issues.append("normal_flip")
+        if behavior == "rotate" and rendered_summary is not None and rendered_summary["dominantRange"] > 0.32:
+            issues.append("orientation_position_coupling")
+
+        status = "PASS"
+        if any(issue in issues for issue in ("axis_mapping", "sign_inversion", "normal_flip")):
+            status = "FAIL"
+        elif issues:
+            status = "WARN"
+
+        step_summary = {
+            "stepId": step_id,
+            "stepName": first.get("guidedStepName") or step_id,
+            "status": status,
+            "frames": len(step_records),
+            "expectedAxis": expected_axis,
+            "expectedDirection": expected_direction,
+            "behavior": behavior,
+            "raw": raw_summary,
+            "mapped": mapped_summary,
+            "rendered": rendered_summary,
+            "axisMatch": axis_match,
+            "signMatch": sign_match,
+            "expectedAxisRange": expected_range,
+            "renderLagP95": pct(lag_values, 0.95),
+            "renderedStepP95": pct(rendered_steps, 0.95),
+            "frameGapP95Milliseconds": (pct(gaps, 0.95) or 0.0) * 1000.0 if gaps else None,
+            "normalFlips": normal_flips,
+            "issues": issues,
+        }
+        steps.append(step_summary)
+        issue_text = ",".join(issues) if issues else "none"
+        mapped_axis = mapped_summary["dominantAxis"] if mapped_summary else "--"
+        mapped_range = fmt(mapped_summary["dominantRange"], 3, " m") if mapped_summary else "--"
+        print(
+            "  "
+            f"{status} {step_id}: frames={len(step_records)} "
+            f"expected={expected_axis}:{expected_direction} mappedDominant={mapped_axis} "
+            f"range={mapped_range} lagP95={fmt(step_summary['renderLagP95'], 3, ' m')} "
+            f"issues={issue_text}"
+        )
+
+    counts = collections.Counter(step["status"] for step in steps)
+    return {
+        "steps": steps,
+        "summary": {
+            "stepCount": len(steps),
+            "pass": counts.get("PASS", 0),
+            "warn": counts.get("WARN", 0),
+            "fail": counts.get("FAIL", 0),
+        },
+    }
+
+
 def analyze_file(path):
     records, bad = read_records(path)
     poses = [record for record in records if record.get("kind") == "handPose"]
+    camera_frames = [record for record in records if record.get("kind") == "cameraFrame"]
     hits = [record for record in records if record.get("kind") == "handHit"]
     rejects = [record for record in records if record.get("kind") == "handHitReject"]
 
     print(f"\ntrace: {path}")
-    print(f"records: total={len(records)} bad={bad} handPose={len(poses)} handHit={len(hits)} handHitReject={len(rejects)}")
+    print(f"records: total={len(records)} bad={bad} handPose={len(poses)} cameraFrame={len(camera_frames)} handHit={len(hits)} handHitReject={len(rejects)}")
     print(f"kinds: {dict(collections.Counter(record.get('kind', 'unknown') for record in records))}")
     print(f"sources: {dict(collections.Counter(record.get('source', 'none') for record in records))}")
     print(f"modes: {dict(collections.Counter(record.get('mode', 'unknown') for record in records))}")
 
+    guided_summary = analyze_guided_capture(records)
+
     if not poses:
         print("replay: not ready, no handPose frames")
-        return
+        return {
+            "trace": str(path),
+            "badRecords": bad,
+            "records": len(records),
+            "guided": guided_summary,
+            "replay": {"summary": {"frames": 0}, "events": []},
+        }
 
     wall_times = [float(record.get("wallTime", 0)) for record in poses]
     gaps = [
@@ -532,12 +733,24 @@ def analyze_file(path):
         if raw is not None and rendered is not None
     ]
     print(stats_line("raw to rendered paddle lag", render_lag, suffix=" m"))
+    logged_render_lag = [
+        float(record.get("rawToRenderedDistance"))
+        for record in poses
+        if isinstance(record.get("rawToRenderedDistance"), (int, float))
+    ]
+    print(stats_line("logged raw to rendered lag", logged_render_lag, suffix=" m"))
     mapped_render_lag = [
         dist(mapped, rendered)
         for mapped, rendered in zip(mapped_points, rendered_points)
         if mapped is not None and rendered is not None
     ]
     print(stats_line("mapped to rendered paddle lag", mapped_render_lag, suffix=" m"))
+    logged_mapped_render_lag = [
+        float(record.get("mappedToRenderedDistance"))
+        for record in poses
+        if isinstance(record.get("mappedToRenderedDistance"), (int, float))
+    ]
+    print(stats_line("logged mapped to rendered lag", logged_mapped_render_lag, suffix=" m"))
 
     speed_values = []
     for record in poses:
@@ -575,6 +788,30 @@ def analyze_file(path):
             orientation_deltas.append(delta)
     print(stats_line("orientation step", orientation_deltas, suffix=" deg", digits=2))
 
+    face_normals = [v3(record, "paddleFaceNormal") for record in poses]
+    normal_steps = []
+    normal_flips = []
+    for index in range(1, len(face_normals)):
+        previous = face_normals[index - 1]
+        current = face_normals[index]
+        if previous is None or current is None:
+            continue
+        dot_value = clamp(vec_dot(vec_norm(previous), vec_norm(current)), -1.0, 1.0)
+        normal_steps.append(math.degrees(math.acos(dot_value)))
+        if dot_value < 0.0:
+            normal_flips.append((poses[index].get("sequence"), dot_value, poses[index].get("source", "none")))
+    print(stats_line("table face normal step", normal_steps, suffix=" deg", digits=2))
+    continuity_dots = [
+        float(record.get("normalContinuityDot"))
+        for record in poses
+        if isinstance(record.get("normalContinuityDot"), (int, float))
+    ]
+    print(stats_line("normal continuity dot", continuity_dots, digits=3))
+    if normal_flips:
+        print("table face normal sign flips:")
+        for sequence, dot_value, source in normal_flips[:8]:
+            print(f"  seq={sequence} dot={dot_value:.3f} source={source}")
+
     joint_counts = [len(record.get("joints") or []) for record in poses]
     print(stats_line("joint count", joint_counts, digits=1))
 
@@ -611,7 +848,15 @@ def analyze_file(path):
         print(stats_line("reject distance", reject_distances, suffix=" m"))
         print(stats_line("reject energy", reject_energy))
 
-    print_replay_summary(replay_trace(records))
+    replay = replay_trace(records)
+    print_replay_summary(replay)
+    return {
+        "trace": str(path),
+        "badRecords": bad,
+        "records": len(records),
+        "guided": guided_summary,
+        "replay": replay,
+    }
 
 
 def trace_files_from_paths(paths, latest):
@@ -691,6 +936,10 @@ def pull_device(args):
             break
         except RuntimeError as error:
             last_error = error
+            if trace_files_from_paths([str(destination)], latest=False):
+                copied_bundle = bundle_id
+                print(f"warning: device copy ended with an error after traces were copied: {error}", file=sys.stderr)
+                break
 
     if copied_bundle is None:
         raise last_error or RuntimeError("Trace copy failed")
@@ -797,6 +1046,460 @@ def push_sim(args):
         print(f"  {path}")
 
 
+def parse_neutral_note(note):
+    if not isinstance(note, str) or not note.startswith("palm "):
+        return None
+    parts = note.split()
+    if len(parts) != 4:
+        return None
+    try:
+        return (float(parts[1]), float(parts[2]), float(parts[3]))
+    except ValueError:
+        return None
+
+
+def joints_by_name(record):
+    result = {}
+    for joint in record.get("joints") or []:
+        name = joint.get("name")
+        position = v3(joint, "position")
+        if name and position is not None:
+            result[name] = position
+    return result
+
+
+def pose_from_axes(position, side_axis, finger_axis, face_axis):
+    return {
+        "position": position,
+        "sideAxis": side_axis,
+        "fingerAxis": finger_axis,
+        "faceAxis": face_axis,
+        "faceNormal": vec_mul(face_axis, -1.0),
+    }
+
+
+def mounted_paddle_center_from_grip(grip_position, finger_axis, face_axis, scale):
+    blade_offset = 0.25 * scale
+    face_offset = 0.012 * scale
+    return vec_add(vec_add(grip_position, vec_mul(finger_axis, blade_offset)), vec_mul(face_axis, face_offset))
+
+
+def current_raw_pose_from_joints(record, last_world_face_normal):
+    joints = joints_by_name(record)
+    wrist = joints.get("forearmWrist")
+    index = joints.get("indexFingerKnuckle")
+    middle = joints.get("middleFingerKnuckle")
+    ring = joints.get("ringFingerKnuckle")
+    if wrist is None or index is None or middle is None:
+        return None, last_world_face_normal
+
+    if ring is not None:
+        knuckle_center = vec_mul(vec_add(vec_add(index, middle), ring), 1.0 / 3.0)
+    else:
+        knuckle_center = vec_mul(vec_add(index, middle), 0.5)
+
+    finger_axis = vec_norm(vec_sub(knuckle_center, wrist))
+    lateral_reference = ring or middle
+    side_axis = vec_norm(vec_sub(lateral_reference, index))
+    handed_sign = -1.0 if "Left" in str(record.get("source", "")) else 1.0
+    face_axis = vec_norm(vec_mul(vec_cross(side_axis, finger_axis), handed_sign))
+    side_axis = vec_norm(vec_cross(finger_axis, face_axis))
+    face_axis = vec_norm(vec_cross(side_axis, finger_axis))
+    finger_axis = vec_norm(vec_cross(face_axis, side_axis))
+
+    face_normal = vec_mul(face_axis, -1.0)
+    normal_reference = last_world_face_normal or (1.0, 0.0, 0.0)
+    if vec_dot(face_normal, normal_reference) < 0.0:
+        side_axis = vec_mul(side_axis, -1.0)
+        face_axis = vec_mul(face_axis, -1.0)
+        face_normal = vec_mul(face_normal, -1.0)
+
+    paddle_position = mounted_paddle_center_from_grip(wrist, finger_axis, face_axis, 0.46)
+    pose = pose_from_axes(paddle_position, side_axis, finger_axis, face_axis)
+    pose["palmPosition"] = wrist
+    pose["joints"] = joints
+    return pose, face_normal
+
+
+def map_current_point_to_table(point, neutral):
+    delta = vec_sub(point, neutral)
+    base = (-1.18, OfflineTableTennisSim.table_height + 0.36, 0.0)
+    vertical_gain = 1.70 if delta[1] < 0.0 else 1.35
+    return (
+        clamp(base[0] + delta[2] * 3.4, -1.36, -0.18),
+        clamp(base[1] + delta[1] * vertical_gain, OfflineTableTennisSim.table_height + 0.01, OfflineTableTennisSim.table_height + 1.00),
+        clamp(base[2] + delta[0] * 2.2, -OfflineTableTennisSim.table_width * 0.5 - 0.10, OfflineTableTennisSim.table_width * 0.5 + 0.10),
+    )
+
+
+def map_current_vector_to_table(vector):
+    return vec_norm((vector[2] * 3.4, vector[1] * 1.45, vector[0] * 2.2))
+
+
+def current_mapped_pose(raw_pose, neutral):
+    mapped_palm = map_current_point_to_table(raw_pose["palmPosition"], neutral)
+    mapped_joints = {
+        name: map_current_point_to_table(position, neutral)
+        for name, position in raw_pose.get("joints", {}).items()
+    }
+    finger_axis = map_current_vector_to_table(raw_pose["fingerAxis"])
+    side_axis = map_current_vector_to_table(raw_pose["sideAxis"])
+    face_axis = map_current_vector_to_table(raw_pose["faceAxis"])
+    side_axis = vec_norm(vec_cross(finger_axis, face_axis)) or side_axis
+    face_axis = vec_norm(vec_cross(side_axis, finger_axis)) or face_axis
+    finger_axis = vec_norm(vec_cross(face_axis, side_axis)) or finger_axis
+    side_axis = vec_mul(side_axis, -1.0)
+    face_axis = vec_mul(face_axis, -1.0)
+    blade_center = mounted_paddle_center_from_grip(mapped_palm, finger_axis, face_axis, 1.34)
+    position = (
+        clamp(blade_center[0], -1.32, -0.06),
+        clamp(blade_center[1], OfflineTableTennisSim.table_height + 0.02, OfflineTableTennisSim.table_height + 1.02),
+        clamp(blade_center[2], -OfflineTableTennisSim.table_width * 0.5 - 0.08, OfflineTableTennisSim.table_width * 0.5 + 0.08),
+    )
+    pose = pose_from_axes(position, side_axis, finger_axis, face_axis)
+    pose["palmPosition"] = mapped_palm
+    pose["joints"] = mapped_joints
+    return pose
+
+
+def recorded_pose(record, prefix):
+    position = v3(record, f"{prefix}PaddlePosition")
+    orientation = quat(record, f"{prefix}PaddleOrientation")
+    if position is None or orientation is None:
+        return None
+    return {
+        "position": position,
+        "sideAxis": quat_act(orientation, (1.0, 0.0, 0.0)),
+        "fingerAxis": quat_act(orientation, (0.0, 1.0, 0.0)),
+        "faceAxis": quat_act(orientation, (0.0, 0.0, 1.0)),
+        "faceNormal": quat_act(orientation, (0.0, 0.0, -1.0)),
+    }
+
+
+def build_render_frames(records):
+    frames = []
+    neutral = None
+    last_world_face_normal = None
+    for record in records:
+        if record.get("kind") == "handNeutral":
+            neutral = parse_neutral_note(record.get("note")) or neutral
+            last_world_face_normal = None
+            continue
+        if record.get("kind") != "handPose":
+            continue
+        raw_pose, last_world_face_normal = current_raw_pose_from_joints(record, last_world_face_normal)
+        if raw_pose is None:
+            continue
+        if neutral is None:
+            neutral = raw_pose["palmPosition"]
+        frame = {
+            "record": record,
+            "raw": raw_pose,
+            "current": current_mapped_pose(raw_pose, neutral),
+            "recordedMapped": recorded_pose(record, "mapped"),
+            "rendered": recorded_pose(record, "rendered"),
+            "ball": v3(record, "ballPosition"),
+            "sequence": record.get("sequence"),
+            "time": float(record.get("appTime", 0.0)),
+        }
+        frames.append(frame)
+    return frames
+
+
+def load_font(size=16):
+    try:
+        from PIL import ImageFont
+        return ImageFont.truetype("/System/Library/Fonts/Supplemental/Arial.ttf", size)
+    except Exception:
+        from PIL import ImageFont
+        return ImageFont.load_default()
+
+
+def panel_project(point, panel, bounds, components):
+    x0, y0, x1, y1 = panel
+    min_a, max_a, min_b, max_b = bounds
+    a = point[components[0]]
+    b = point[components[1]]
+    px = x0 + (a - min_a) / max(max_a - min_a, 1e-6) * (x1 - x0)
+    py = y1 - (b - min_b) / max(max_b - min_b, 1e-6) * (y1 - y0)
+    return (px, py)
+
+
+def draw_text(draw, xy, text, fill, font):
+    draw.text(xy, text, fill=fill, font=font)
+
+
+def draw_line_projected(draw, start, end, panel, bounds, components, fill, width=2):
+    draw.line([panel_project(start, panel, bounds, components), panel_project(end, panel, bounds, components)], fill=fill, width=width)
+
+
+def draw_dot_projected(draw, point, panel, bounds, components, fill, radius=4):
+    px, py = panel_project(point, panel, bounds, components)
+    draw.ellipse((px - radius, py - radius, px + radius, py + radius), fill=fill)
+
+
+def draw_paddle_projected(draw, pose, panel, bounds, components, fill, outline, label, font, scale):
+    if pose is None:
+        return
+    position = pose["position"]
+    side = pose["sideAxis"]
+    finger = pose["fingerAxis"]
+    normal = pose["faceNormal"]
+    half_width = 0.175 * scale
+    half_height = 0.155 * scale
+    corners = [
+        vec_add(vec_add(position, vec_mul(side, -half_width)), vec_mul(finger, -half_height)),
+        vec_add(vec_add(position, vec_mul(side, half_width)), vec_mul(finger, -half_height)),
+        vec_add(vec_add(position, vec_mul(side, half_width)), vec_mul(finger, half_height)),
+        vec_add(vec_add(position, vec_mul(side, -half_width)), vec_mul(finger, half_height)),
+    ]
+    points = [panel_project(corner, panel, bounds, components) for corner in corners]
+    draw.polygon(points, fill=fill, outline=outline)
+    handle_start = vec_add(position, vec_mul(finger, -half_height))
+    handle_end = vec_add(handle_start, vec_mul(finger, -0.18 * scale))
+    draw_line_projected(draw, handle_start, handle_end, panel, bounds, components, outline, width=5)
+    arrow_end = vec_add(position, vec_mul(normal, 0.16 * scale))
+    draw_line_projected(draw, position, arrow_end, panel, bounds, components, outline, width=3)
+    px, py = panel_project(position, panel, bounds, components)
+    draw_text(draw, (px + 6, py - 18), label, outline, font)
+
+
+HAND_CONNECTIONS = [
+    ("forearmWrist", "thumbKnuckle"),
+    ("thumbKnuckle", "thumbIntermediateBase"),
+    ("thumbIntermediateBase", "thumbIntermediateTip"),
+    ("thumbIntermediateTip", "thumbTip"),
+    ("forearmWrist", "indexFingerMetacarpal"),
+    ("indexFingerMetacarpal", "indexFingerKnuckle"),
+    ("indexFingerKnuckle", "indexFingerIntermediateBase"),
+    ("indexFingerIntermediateBase", "indexFingerIntermediateTip"),
+    ("indexFingerIntermediateTip", "indexFingerTip"),
+    ("forearmWrist", "middleFingerMetacarpal"),
+    ("middleFingerMetacarpal", "middleFingerKnuckle"),
+    ("middleFingerKnuckle", "middleFingerIntermediateBase"),
+    ("middleFingerIntermediateBase", "middleFingerIntermediateTip"),
+    ("middleFingerIntermediateTip", "middleFingerTip"),
+    ("forearmWrist", "ringFingerMetacarpal"),
+    ("ringFingerMetacarpal", "ringFingerKnuckle"),
+    ("ringFingerKnuckle", "ringFingerIntermediateBase"),
+    ("ringFingerIntermediateBase", "ringFingerIntermediateTip"),
+    ("ringFingerIntermediateTip", "ringFingerTip"),
+    ("forearmWrist", "littleFingerMetacarpal"),
+    ("littleFingerMetacarpal", "littleFingerKnuckle"),
+    ("littleFingerKnuckle", "littleFingerIntermediateBase"),
+    ("littleFingerIntermediateBase", "littleFingerIntermediateTip"),
+    ("littleFingerIntermediateTip", "littleFingerTip"),
+]
+
+
+def draw_hand_skeleton(draw, joints, panel, bounds, components):
+    for start, end in HAND_CONNECTIONS:
+        if start in joints and end in joints:
+            draw_line_projected(draw, joints[start], joints[end], panel, bounds, components, (80, 170, 255), width=2)
+    for name, point in joints.items():
+        radius = 5 if name in ("forearmWrist", "indexFingerKnuckle", "middleFingerKnuckle", "ringFingerKnuckle") else 3
+        draw_dot_projected(draw, point, panel, bounds, components, (190, 230, 255), radius=radius)
+
+
+def bounds_for_points(points, components, margin=0.12):
+    values = [point for point in points if point is not None]
+    if not values:
+        return (-1.0, 1.0, -1.0, 1.0)
+    a_values = [point[components[0]] for point in values]
+    b_values = [point[components[1]] for point in values]
+    min_a, max_a = min(a_values), max(a_values)
+    min_b, max_b = min(b_values), max(b_values)
+    if abs(max_a - min_a) < 0.05:
+        min_a -= 0.025
+        max_a += 0.025
+    if abs(max_b - min_b) < 0.05:
+        min_b -= 0.025
+        max_b += 0.025
+    return (min_a - margin, max_a + margin, min_b - margin, max_b + margin)
+
+
+def draw_table_guides(draw, panel, bounds, components, side_view=False):
+    table_min_x = -OfflineTableTennisSim.table_length * 0.5
+    table_max_x = OfflineTableTennisSim.table_length * 0.5
+    table_min_z = -OfflineTableTennisSim.table_width * 0.5
+    table_max_z = OfflineTableTennisSim.table_width * 0.5
+    table_y = OfflineTableTennisSim.table_height
+    if side_view:
+        draw_line_projected(draw, (table_min_x, table_y, 0.0), (table_max_x, table_y, 0.0), panel, bounds, components, (80, 150, 110), width=3)
+        draw_line_projected(draw, (0.0, table_y, 0.0), (0.0, table_y + OfflineTableTennisSim.net_height, 0.0), panel, bounds, components, (230, 230, 230), width=2)
+    else:
+        corners = [
+            (table_min_x, table_y, table_min_z),
+            (table_max_x, table_y, table_min_z),
+            (table_max_x, table_y, table_max_z),
+            (table_min_x, table_y, table_max_z),
+        ]
+        points = [panel_project(corner, panel, bounds, components) for corner in corners]
+        draw.polygon(points, outline=(80, 150, 110))
+        draw_line_projected(draw, (0.0, table_y, table_min_z), (0.0, table_y, table_max_z), panel, bounds, components, (230, 230, 230), width=2)
+
+
+def render_frame_png(frame, output_path, width, height):
+    from PIL import Image, ImageDraw
+    image = Image.new("RGB", (width, height), (12, 13, 17))
+    draw = ImageDraw.Draw(image, "RGBA")
+    title_font = load_font(22)
+    font = load_font(15)
+    small_font = load_font(12)
+
+    margin = 30
+    gap = 22
+    panel_w = (width - margin * 2 - gap * 2) // 3
+    panel_h = height - 130
+    panels = [
+        (margin, 86, margin + panel_w, 86 + panel_h),
+        (margin + panel_w + gap, 86, margin + panel_w * 2 + gap, 86 + panel_h),
+        (margin + panel_w * 2 + gap * 2, 86, margin + panel_w * 3 + gap * 2, 86 + panel_h),
+    ]
+
+    record = frame["record"]
+    draw_text(draw, (margin, 22), f"Vision Pro hand trace frame seq={frame['sequence']} t={frame['time']:.2f}s source={record.get('source', '--')}", (245, 245, 245), title_font)
+    draw_text(draw, (margin, 54), "green raw hand paddle, orange current mapped paddle, gray recorded mapped paddle, cyan rendered paddle", (180, 185, 195), font)
+
+    raw = frame["raw"]
+    current = frame["current"]
+    recorded = frame["recordedMapped"]
+    rendered = frame["rendered"]
+    ball = frame["ball"]
+
+    raw_points = list(raw.get("joints", {}).values()) + [raw["position"]]
+    raw_bounds = bounds_for_points(raw_points, (0, 1), margin=0.08)
+    table_top_bounds = (-1.55, 1.55, -1.02, 1.02)
+    table_side_bounds = (-1.55, 1.55, 0.62, 1.95)
+
+    for panel, title in zip(panels, ("Raw hand X/Y", "Table top X/Z", "Table side X/Y")):
+        draw.rectangle(panel, outline=(70, 75, 85), width=1)
+        draw_text(draw, (panel[0] + 10, panel[1] + 10), title, (235, 235, 235), font)
+
+    draw_hand_skeleton(draw, raw.get("joints", {}), panels[0], raw_bounds, (0, 1))
+    draw_paddle_projected(draw, raw, panels[0], raw_bounds, (0, 1), (30, 210, 110, 70), (90, 255, 160, 230), "raw hand", small_font, 0.46)
+
+    draw_table_guides(draw, panels[1], table_top_bounds, (0, 2), side_view=False)
+    for point in current.get("joints", {}).values():
+        draw_dot_projected(draw, point, panels[1], table_top_bounds, (0, 2), (100, 160, 255, 150), radius=2)
+    draw_paddle_projected(draw, recorded, panels[1], table_top_bounds, (0, 2), (190, 190, 190, 42), (210, 210, 210, 150), "recorded", small_font, 1.34)
+    draw_paddle_projected(draw, rendered, panels[1], table_top_bounds, (0, 2), (30, 220, 240, 55), (90, 240, 255, 210), "rendered", small_font, 1.34)
+    draw_paddle_projected(draw, current, panels[1], table_top_bounds, (0, 2), (255, 150, 35, 70), (255, 180, 70, 240), "current", small_font, 1.34)
+    if ball is not None:
+        draw_dot_projected(draw, ball, panels[1], table_top_bounds, (0, 2), (255, 190, 70, 255), radius=6)
+
+    draw_table_guides(draw, panels[2], table_side_bounds, (0, 1), side_view=True)
+    for point in current.get("joints", {}).values():
+        draw_dot_projected(draw, point, panels[2], table_side_bounds, (0, 1), (100, 160, 255, 130), radius=2)
+    draw_paddle_projected(draw, recorded, panels[2], table_side_bounds, (0, 1), (190, 190, 190, 42), (210, 210, 210, 150), "recorded", small_font, 1.34)
+    draw_paddle_projected(draw, rendered, panels[2], table_side_bounds, (0, 1), (30, 220, 240, 55), (90, 240, 255, 210), "rendered", small_font, 1.34)
+    draw_paddle_projected(draw, current, panels[2], table_side_bounds, (0, 1), (255, 150, 35, 70), (255, 180, 70, 240), "current", small_font, 1.34)
+    if ball is not None:
+        draw_dot_projected(draw, ball, panels[2], table_side_bounds, (0, 1), (255, 190, 70, 255), radius=6)
+
+    metrics = [
+        f"mappedToRendered={fmt(record.get('mappedToRenderedDistance'), 3, ' m')}",
+        f"rawToRendered={fmt(record.get('rawToRenderedDistance'), 3, ' m')}",
+        f"speed={fmt(record.get('speed'), 2, ' m/s')}",
+        f"normalDot={fmt(record.get('normalContinuityDot'), 3)}",
+        f"hitDistance={fmt(record.get('hitDistance'), 3, ' m')}",
+    ]
+    draw_text(draw, (margin, height - 34), "  ".join(metrics), (210, 215, 220), font)
+    output_path.parent.mkdir(parents=True, exist_ok=True)
+    image.save(output_path)
+
+
+def write_contact_sheet(image_paths, output_path):
+    from PIL import Image, ImageDraw
+    if not image_paths:
+        return
+    thumbs = []
+    for path in image_paths:
+        image = Image.open(path).convert("RGB")
+        image.thumbnail((420, 260))
+        thumbs.append((path, image.copy()))
+    cols = min(2, len(thumbs))
+    rows = int(math.ceil(len(thumbs) / cols))
+    cell_w = 460
+    cell_h = 310
+    sheet = Image.new("RGB", (cols * cell_w, rows * cell_h), (18, 19, 23))
+    draw = ImageDraw.Draw(sheet)
+    font = load_font(14)
+    for index, (path, image) in enumerate(thumbs):
+        col = index % cols
+        row = index // cols
+        x = col * cell_w + 20
+        y = row * cell_h + 20
+        sheet.paste(image, (x, y))
+        draw.text((x, y + image.height + 8), path.name, fill=(230, 230, 230), font=font)
+    output_path.parent.mkdir(parents=True, exist_ok=True)
+    sheet.save(output_path)
+
+
+def parse_index_list(value):
+    if not value:
+        return []
+    indexes = []
+    for part in value.split(","):
+        part = part.strip()
+        if not part:
+            continue
+        indexes.append(int(part))
+    return indexes
+
+
+def select_render_frames(frames, args):
+    if args.indices:
+        selected = []
+        for index in parse_index_list(args.indices):
+            safe_index = max(0, min(len(frames) - 1, index))
+            selected.append(frames[safe_index])
+        return selected
+    if args.times:
+        times = [float(part.strip()) for part in args.times.split(",") if part.strip()]
+        return [min(frames, key=lambda frame: abs(frame["time"] - time_value)) for time_value in times]
+    count = max(1, args.frames)
+    if count >= len(frames):
+        return frames
+    return [frames[round(index * (len(frames) - 1) / max(count - 1, 1))] for index in range(count)]
+
+
+def render_trace(args):
+    files = trace_files_from_paths(args.paths, latest=args.latest)
+    if not files:
+        raise RuntimeError("No trace files found")
+    out_root = Path(args.out).expanduser()
+    out_root.mkdir(parents=True, exist_ok=True)
+    all_outputs = []
+    for file_path in files:
+        records, bad = read_records(file_path)
+        frames = build_render_frames(records)
+        if not frames:
+            print(f"warning: no renderable handPose frames in {file_path}", file=sys.stderr)
+            continue
+        selected = select_render_frames(frames, args)
+        trace_out = out_root if len(files) == 1 else out_root / file_path.stem
+        outputs = []
+        for index, frame in enumerate(selected):
+            sequence = frame.get("sequence") or index
+            output_path = trace_out / f"{args.prefix}-{index + 1:02d}-seq-{sequence}.png"
+            render_frame_png(frame, output_path, args.width, args.height)
+            outputs.append(output_path)
+            all_outputs.append(output_path)
+        contact_sheet = trace_out / f"{args.prefix}-contact-sheet.png"
+        write_contact_sheet(outputs, contact_sheet)
+        all_outputs.append(contact_sheet)
+        print(f"rendered {len(outputs)} frames from {file_path}")
+        print(f"contact sheet: {contact_sheet}")
+        if bad:
+            print(f"warning: skipped {bad} malformed JSONL records", file=sys.stderr)
+    if not all_outputs:
+        raise RuntimeError("No render images were written")
+    print("render outputs:")
+    for path in all_outputs:
+        print(f"  {path}")
+
+
 def list_devices(_args):
     json_path = Path(tempfile.gettempdir()) / f"bouncyball-devices-{timestamp()}.json"
     run(["/usr/bin/xcrun", "devicectl", "list", "devices", "--json-output", str(json_path)])
@@ -820,11 +1523,23 @@ def main():
     analyze = subparsers.add_parser("analyze", help="Analyze JSONL trace files or directories.")
     analyze.add_argument("paths", nargs="+")
     analyze.add_argument("--latest", action="store_true", help="Analyze only the newest trace.")
+    analyze.add_argument("--out", help="Write analysis JSON summary to this path.")
 
     replay = subparsers.add_parser("replay", help="Run offline hand-hit and bot-return replay from JSONL traces.")
     replay.add_argument("paths", nargs="+")
     replay.add_argument("--latest", action="store_true", help="Replay only the newest trace.")
     replay.add_argument("--out", help="Write replay JSON summary to this path.")
+
+    render = subparsers.add_parser("render", help="Render hand joints and paddle poses from Vision Pro JSONL traces.")
+    render.add_argument("paths", nargs="+")
+    render.add_argument("--latest", action="store_true", help="Render only the newest trace.")
+    render.add_argument("--out", default=f"/tmp/bouncyball-hand-render-{timestamp()}")
+    render.add_argument("--frames", type=int, default=8, help="Number of evenly spaced frames to render.")
+    render.add_argument("--indices", help="Comma separated zero based frame indexes to render.")
+    render.add_argument("--times", help="Comma separated trace times in seconds to render.")
+    render.add_argument("--width", type=int, default=1600)
+    render.add_argument("--height", type=int, default=980)
+    render.add_argument("--prefix", default="hand-render")
 
     pull_dev = subparsers.add_parser("pull-device", help="Copy traces from a physical Vision Pro app container.")
     pull_dev.add_argument("--device", default="auto")
@@ -854,8 +1569,14 @@ def main():
             files = trace_files_from_paths(args.paths, latest=args.latest)
             if not files:
                 raise RuntimeError("No trace files found")
+            results = []
             for file_path in files:
-                analyze_file(file_path)
+                results.append(analyze_file(file_path))
+            if args.out:
+                out_path = Path(args.out).expanduser()
+                out_path.parent.mkdir(parents=True, exist_ok=True)
+                out_path.write_text(json.dumps(results, indent=2, sort_keys=True), encoding="utf-8")
+                print(f"wrote analysis summary: {out_path}")
         elif args.command == "replay":
             files = trace_files_from_paths(args.paths, latest=args.latest)
             if not files:
@@ -874,6 +1595,8 @@ def main():
                 out_path.parent.mkdir(parents=True, exist_ok=True)
                 out_path.write_text(json.dumps(results, indent=2, sort_keys=True), encoding="utf-8")
                 print(f"wrote replay summary: {out_path}")
+        elif args.command == "render":
+            render_trace(args)
         elif args.command == "pull-device":
             pull_device(args)
         elif args.command == "pull-sim":
