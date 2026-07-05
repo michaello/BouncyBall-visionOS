@@ -58,11 +58,43 @@ extension TableTennisPhysicsController {
             }
         }
 
+        if configuration.hasNet {
+            let rightFace = configuration.netCenterX + configuration.netHalfThickness + radius
+            let leftFace = configuration.netCenterX - configuration.netHalfThickness - radius
+
+            if start.x < leftFace && end.x >= leftFace {
+                addNetCollision(start: start, end: end, limit: leftFace, normal: SIMD3<Float>(-1, 0, 0), candidates: &candidates)
+            } else if start.x > rightFace && end.x <= rightFace {
+                addNetCollision(start: start, end: end, limit: rightFace, normal: SIMD3<Float>(1, 0, 0), candidates: &candidates)
+            }
+
+            if start.x < configuration.netCenterX && end.x >= configuration.netCenterX {
+                addNetCollision(start: start, end: end, limit: configuration.netCenterX, normal: SIMD3<Float>(-1, 0, 0), candidates: &candidates)
+            } else if start.x > configuration.netCenterX && end.x <= configuration.netCenterX {
+                addNetCollision(start: start, end: end, limit: configuration.netCenterX, normal: SIMD3<Float>(1, 0, 0), candidates: &candidates)
+            }
+        }
+
         return candidates.min { $0.fraction < $1.fraction }
+    }
+
+    func addNetCollision(start: SIMD3<Float>, end: SIMD3<Float>, limit: Float, normal: SIMD3<Float>, candidates: inout [CollisionCandidate]) {
+        let hitFraction = fraction(start: start.x, end: end.x, limit: limit)
+        let hitPoint = mix(start, end, t: hitFraction)
+        let netTop = configuration.netBaseY + configuration.netHeight + configuration.radius
+        let netBottom = configuration.netBaseY - configuration.radius
+        let netHalfWidth = configuration.netHalfWidth + configuration.radius
+        if hitPoint.y >= netBottom && hitPoint.y <= netTop && abs(hitPoint.z) <= netHalfWidth {
+            candidates.append(.init(fraction: hitFraction, normal: normal, kind: .net))
+        }
     }
 
     func fraction(start: Float, end: Float, limit: Float) -> Float {
         guard abs(end - start) > 0.000001 else { return 1 }
         return max(0, min((limit - start) / (end - start), 1))
+    }
+
+    func mix(_ start: SIMD3<Float>, _ end: SIMD3<Float>, t: Float) -> SIMD3<Float> {
+        start + (end - start) * t
     }
 }

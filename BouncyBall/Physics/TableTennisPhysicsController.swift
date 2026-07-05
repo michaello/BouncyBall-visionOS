@@ -20,38 +20,68 @@ struct TableTennisPhysicsController {
         var stopAngularSpeed: Float
         var wallHalfExtent: Float
         var hasWalls: Bool
+        var hasNet: Bool
+        var netCenterX: Float
+        var netBaseY: Float
+        var netHeight: Float
+        var netHalfWidth: Float
+        var netHalfThickness: Float
         var ground: Surface
         var wall: Surface
+        var net: Surface
 
         var inertia: Float {
             inertiaFactor * mass * radius * radius
         }
 
-        static func tableTennis(radius: Float, hasWalls: Bool, wallHalfExtent: Float) -> Configuration {
+        static func tableTennis(
+            radius: Float,
+            hasWalls: Bool,
+            wallHalfExtent: Float,
+            hasNet: Bool = false,
+            netCenterX: Float = 0,
+            netBaseY: Float = 0,
+            netHeight: Float = 0.1525,
+            netHalfWidth: Float? = nil,
+            netHalfThickness: Float = 0.009
+        ) -> Configuration {
             Configuration(
                 radius: radius,
                 mass: 0.0027,
                 inertiaFactor: 2.0 / 3.0,
                 dragFactor: 0.134,
-                magnusFactor: 0.00055,
+                magnusFactor: 0.0037,
                 stopImpactSpeed: 0.50,
                 stopLinearSpeed: 0.035,
                 stopAngularSpeed: 1.25,
                 wallHalfExtent: wallHalfExtent,
                 hasWalls: hasWalls,
+                hasNet: hasNet,
+                netCenterX: netCenterX,
+                netBaseY: netBaseY,
+                netHeight: netHeight,
+                netHalfWidth: netHalfWidth ?? wallHalfExtent,
+                netHalfThickness: netHalfThickness,
                 ground: Surface(
-                    normalRestitution: 0.93,
+                    normalRestitution: 0.92,
                     lowImpactRetention: 0.86,
                     lowImpactSpeed: 1.2,
-                    tangentFriction: 0.18,
+                    tangentFriction: 0.25,
                     rollingFriction: 0.995
                 ),
                 wall: Surface(
                     normalRestitution: 0.86,
                     lowImpactRetention: 0.90,
                     lowImpactSpeed: 1.0,
-                    tangentFriction: 0.12,
+                    tangentFriction: 0.20,
                     rollingFriction: 0.998
+                ),
+                net: Surface(
+                    normalRestitution: 0.16,
+                    lowImpactRetention: 0.82,
+                    lowImpactSpeed: 1.0,
+                    tangentFriction: 0.52,
+                    rollingFriction: 0.95
                 )
             )
         }
@@ -61,6 +91,7 @@ struct TableTennisPhysicsController {
         case ground
         case wallX
         case wallZ
+        case net
     }
 
     struct ContactEvent {
@@ -112,6 +143,12 @@ struct TableTennisPhysicsController {
         restFrames = 0
         isMovingUp = velocity.y > 0
         currentPeakCenterY = position.y
+    }
+
+    mutating func replaceConfiguration(_ configuration: Configuration) {
+        self.configuration = configuration
+        position.y = max(position.y, configuration.radius)
+        currentPeakCenterY = max(currentPeakCenterY, position.y)
     }
 
     mutating func step(dt: Float) -> StepEvents {

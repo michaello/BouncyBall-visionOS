@@ -4,6 +4,9 @@ extension TableTennisPhysicsController {
     mutating func integrateOrientation(dt: Float) {
         let spin = length(angularVelocity)
         guard spin > 0.0001 else { return }
+        // air rubbing on the spinning surface bleeds spin. faster flight bleeds it faster,
+        // about 15 percent per second at 10 m/s
+        angularVelocity *= max(0, 1 - 0.015 * length(velocity) * dt)
         let delta = simd_quatf(angle: spin * dt, axis: normalize(angularVelocity))
         orientation = simd_normalize(delta * orientation)
     }
