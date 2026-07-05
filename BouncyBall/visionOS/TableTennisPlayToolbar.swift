@@ -8,11 +8,22 @@ struct TableTennisPlayToolbar: View {
 
     var body: some View {
         HStack(spacing: 12) {
-            toolbarButton(title: "Serve", systemImage: "play.fill", prominent: true, action: model.serve)
-            toolbarButton(title: "Hit", systemImage: "hand.tap.fill", action: model.scriptedHandHit)
-            toolbarButton(title: model.paused ? "Resume" : "Pause", systemImage: model.paused ? "play" : "pause", action: model.togglePause)
-            toolbarButton(title: "Reset", systemImage: "arrow.counterclockwise", action: model.resetBall)
+            toolbarButton(title: "Serve", systemImage: "play.fill", prominent: true) {
+                model.send(.serve)
+            }
+            toolbarButton(title: "Hit", systemImage: "hand.tap.fill") {
+                model.send(.scriptedHandHit)
+            }
+            toolbarButton(title: model.paused ? "Resume" : "Pause", systemImage: model.paused ? "play" : "pause") {
+                model.send(.togglePause)
+            }
+            toolbarButton(title: "Reset", systemImage: "arrow.counterclockwise") {
+                model.send(.resetBall)
+            }
             toolbarButton(title: model.autoRally ? "Auto rally on" : "Auto rally off", systemImage: model.autoRally ? "repeat.circle.fill" : "repeat", action: toggleAutoRally)
+            toolbarButton(title: model.rallyReplayActive ? "Replaying" : "Replay rally", systemImage: "memories") {
+                model.send(.replayStoredRally)
+            }
 
             Divider()
                 .frame(height: buttonSize * 0.64)

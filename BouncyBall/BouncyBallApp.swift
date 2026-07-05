@@ -12,11 +12,24 @@ struct BouncyBallApp: App {
     #if os(visionOS)
     @State private var tableTennisModel = TableTennisExperienceModel()
     #endif
+    private static var isRunningUnitTests: Bool {
+        ProcessInfo.processInfo.environment["XCTestConfigurationFilePath"] != nil
+    }
+
+    init() {
+        #if os(visionOS)
+        TableTennisECS.register()
+        #endif
+    }
 
     var body: some Scene {
         WindowGroup {
             #if os(visionOS)
-            TableTennisAppView(model: tableTennisModel)
+            if Self.isRunningUnitTests {
+                EmptyView()
+            } else {
+                TableTennisAppView(model: tableTennisModel)
+            }
             #else
             // iOS: Use AR view with single simulation
             ContentView()

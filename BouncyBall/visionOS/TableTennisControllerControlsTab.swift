@@ -44,6 +44,15 @@ struct TableTennisControllerControlsTab: View {
                 TableTennisMetric("Calibration", model.controllerCalibrated ? "Set" : "Missing")
                 TableTennisMetric("Sample", "\(model.lastControllerSequence)")
             }
+            HStack(spacing: 14) {
+                TableTennisMetric("Phone Held", model.phoneHeldStatus)
+                TableTennisMetric("Hand", model.handPaddleMounted ? model.handTrackingSourceLabel : model.handTrackingStatus)
+            }
+            HStack(spacing: 14) {
+                TableTennisMetric("Held age", model.phoneHeldSampleAgeMilliseconds.map { "\(Int($0))ms" } ?? "--")
+                TableTennisMetric("Swing", String(format: "%.2f", model.phoneHeldSwingScore))
+                TableTennisMetric("Distance", model.phoneHeldLastHitDistance.map { String(format: "%.2fm", $0) } ?? "--")
+            }
             Text(model.controllerDeviceName)
                 .font(.callout)
                 .foregroundStyle(.secondary)
@@ -79,23 +88,35 @@ struct TableTennisControllerControlsTab: View {
     }
 
     private var controllerModeButtons: some View {
-        HStack(spacing: 10) {
-            Button(action: model.calibratePhoneController) {
-                Label("Calibrate", systemImage: "scope")
-                    .frame(maxWidth: .infinity)
-            }
-            .buttonStyle(.bordered)
+        VStack(spacing: 10) {
+            HStack(spacing: 10) {
+                Button(action: model.calibratePhoneController) {
+                    Label("Calibrate", systemImage: "scope")
+                        .frame(maxWidth: .infinity)
+                }
+                .buttonStyle(.bordered)
 
-            Button(action: selectPhoneController) {
-                Label("Phone paddle", systemImage: "iphone.gen3")
+                Button(action: selectPhoneController) {
+                    Label("Phone paddle", systemImage: "iphone.gen3")
+                        .frame(maxWidth: .infinity)
+                }
+                .buttonStyle(.bordered)
+            }
+
+            Button(action: selectPhoneHeldController) {
+                Label("Phone Held", systemImage: TableTennisPaddleMode.phoneHeldController.systemImage)
                     .frame(maxWidth: .infinity)
             }
-            .buttonStyle(.bordered)
+            .buttonStyle(.borderedProminent)
         }
     }
 
     private func selectPhoneController() {
         model.setPaddleMode(.phoneController)
+    }
+
+    private func selectPhoneHeldController() {
+        model.setPaddleMode(.phoneHeldController)
     }
 }
 #endif

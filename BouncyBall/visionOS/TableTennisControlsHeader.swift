@@ -1,5 +1,6 @@
 #if os(visionOS)
 import SwiftUI
+import simd
 
 struct TableTennisControlsHeader: View {
     @Bindable var model: TableTennisExperienceModel
@@ -9,6 +10,12 @@ struct TableTennisControlsHeader: View {
             HStack {
                 titleBlock
                 Spacer()
+                Button(action: model.startGuidedTroubleshooting) {
+                    Label("Troubleshoot", systemImage: "figure.wave")
+                }
+                .buttonStyle(.borderedProminent)
+                .controlSize(.large)
+                .help("Start guided capture")
                 Button(action: toggleDiagnostics) {
                     Image(systemName: model.showDiagnostics ? "tablecells" : "chart.xyaxis.line")
                 }
@@ -21,6 +28,18 @@ struct TableTennisControlsHeader: View {
                 TableTennisMetric("Bounces", "\(model.bounceCount)")
                 TableTennisMetric("Contacts", "\(model.contactCount)")
                 TableTennisMetric("Apex", "\(String(format: "%.3f", model.lastApex))m")
+            }
+
+            if model.showBallDebugHUD {
+                LazyVGrid(columns: [
+                    GridItem(.flexible(), spacing: 8),
+                    GridItem(.flexible(), spacing: 8)
+                ], alignment: .leading, spacing: 8) {
+                    TableTennisCompactMetric("Ball pos", vector(model.ballDebugPosition))
+                    TableTennisCompactMetric("Ball vel", vector(model.ballDebugVelocity))
+                    TableTennisCompactMetric("Speed", String(format: "%.2fm/s", model.ballDebugSpeed))
+                    TableTennisCompactMetric("Size", String(format: "%.2fcm", model.activeBallRadius * 100))
+                }
             }
         }
     }
@@ -37,6 +56,10 @@ struct TableTennisControlsHeader: View {
 
     private func toggleDiagnostics() {
         model.showDiagnostics.toggle()
+    }
+
+    private func vector(_ value: SIMD3<Float>) -> String {
+        String(format: "%.2f %.2f %.2f", value.x, value.y, value.z)
     }
 }
 
@@ -56,8 +79,36 @@ struct TableTennisMetric: View {
                 .foregroundStyle(.secondary)
             Text(value)
                 .font(.title3.monospacedDigit().weight(.semibold))
+                .lineLimit(1)
+                .minimumScaleFactor(0.72)
+        }
+        .frame(minWidth: 96, maxWidth: .infinity, alignment: .leading)
+    }
+}
+
+struct TableTennisCompactMetric: View {
+    let title: String
+    let value: String
+
+    init(_ title: String, _ value: String) {
+        self.title = title
+        self.value = value
+    }
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 2) {
+            Text(title)
+                .font(.caption)
+                .foregroundStyle(.secondary)
+            Text(value)
+                .font(.callout.monospacedDigit().weight(.semibold))
+                .lineLimit(1)
+                .minimumScaleFactor(0.72)
         }
         .frame(maxWidth: .infinity, alignment: .leading)
+        .padding(.vertical, 6)
+        .padding(.horizontal, 8)
+        .background(.thinMaterial, in: RoundedRectangle(cornerRadius: 8, style: .continuous))
     }
 }
 
