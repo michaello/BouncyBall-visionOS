@@ -23,7 +23,8 @@ extension VisionHandTraceStore {
         receiverReadySide: String? = nil,
         lastHitterSide: String? = nil,
         rallyState: String? = nil,
-        isPaused: Bool? = nil
+        isPaused: Bool? = nil,
+        guidedCapture: TableTennisExperienceModel.GuidedCaptureTraceMetadata? = nil
     ) {
         let now = Date().timeIntervalSinceReferenceDate
         var record = VisionHandTraceRecord(
@@ -59,6 +60,7 @@ extension VisionHandTraceStore {
         record.lastHitterSide = lastHitterSide
         record.rallyState = rallyState
         record.isPaused = isPaused
+        record.applyGuidedCapture(guidedCapture)
         append(record)
     }
 }

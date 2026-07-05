@@ -11,6 +11,13 @@ struct VisionHandTraceReplayFrame: Equatable, Sendable {
     var palmPosition: SIMD3<Float>
     var velocity: SIMD3<Float>
     var joints: [String: SIMD3<Float>]
+    var sideAxis: SIMD3<Float>?
+    var fingerAxis: SIMD3<Float>?
+    var faceAxis: SIMD3<Float>?
+    var faceNormal: SIMD3<Float>?
+    var normalContinuityDot: Float?
+    var handTracked: Bool?
+    var handSampleTime: TimeInterval?
 }
 
 struct VisionHandTraceReplayLoadResult: Equatable, Sendable {
@@ -74,7 +81,14 @@ extension VisionHandTraceStore {
                 rawPaddleOrientation: rawOrientation,
                 palmPosition: record.palmPosition?.simdValue ?? rawPosition,
                 velocity: record.velocity?.simdValue ?? .zero,
-                joints: joints
+                joints: joints,
+                sideAxis: record.palmSideAxis?.simdValue,
+                fingerAxis: record.palmFingerAxis?.simdValue,
+                faceAxis: record.palmFaceAxis?.simdValue,
+                faceNormal: record.paddleFaceNormal?.simdValue,
+                normalContinuityDot: record.normalContinuityDot,
+                handTracked: record.handTracked,
+                handSampleTime: record.handSampleTime
             ))
         }
 
