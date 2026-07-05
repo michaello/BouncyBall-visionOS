@@ -19,7 +19,7 @@ extension TableTennisMatchSimulation {
     func earliestCollision(from start: SIMD3<Float>, to end: SIMD3<Float>) -> CollisionCandidate? {
         var candidates: [CollisionCandidate] = []
 
-        let tableY = Self.tableHeight + Self.ballRadius
+        let tableY = Self.tableHeight + activeBallRadius
         if start.y > tableY && end.y <= tableY {
             let hitFraction = fraction(start: start.y, end: end.y, limit: tableY)
             let hitPoint = mix(start, end, t: hitFraction)
@@ -28,18 +28,18 @@ extension TableTennisMatchSimulation {
             }
         }
 
-        if start.y > Self.ballRadius && end.y <= Self.ballRadius {
+        if start.y > activeBallRadius && end.y <= activeBallRadius {
             candidates.append(.init(
-                fraction: fraction(start: start.y, end: end.y, limit: Self.ballRadius),
+                fraction: fraction(start: start.y, end: end.y, limit: activeBallRadius),
                 normal: SIMD3<Float>(0, 1, 0),
                 kind: .floor
             ))
         }
 
-        if start.x < -Self.ballRadius && end.x >= -Self.ballRadius {
-            addNetCollision(start: start, end: end, limit: -Self.ballRadius, normal: SIMD3<Float>(-1, 0, 0), candidates: &candidates)
-        } else if start.x > Self.ballRadius && end.x <= Self.ballRadius {
-            addNetCollision(start: start, end: end, limit: Self.ballRadius, normal: SIMD3<Float>(1, 0, 0), candidates: &candidates)
+        if start.x < -activeBallRadius && end.x >= -activeBallRadius {
+            addNetCollision(start: start, end: end, limit: -activeBallRadius, normal: SIMD3<Float>(-1, 0, 0), candidates: &candidates)
+        } else if start.x > activeBallRadius && end.x <= activeBallRadius {
+            addNetCollision(start: start, end: end, limit: activeBallRadius, normal: SIMD3<Float>(1, 0, 0), candidates: &candidates)
         }
 
         if start.x < 0 && end.x >= 0 {
@@ -54,17 +54,17 @@ extension TableTennisMatchSimulation {
     func addNetCollision(start: SIMD3<Float>, end: SIMD3<Float>, limit: Float, normal: SIMD3<Float>, candidates: inout [CollisionCandidate]) {
         let hitFraction = fraction(start: start.x, end: end.x, limit: limit)
         let hitPoint = mix(start, end, t: hitFraction)
-        let netTop = Self.tableHeight + Self.netHeight + Self.ballRadius
-        let netBottom = Self.tableHeight - Self.ballRadius
-        let netWidth = Self.tableWidth * 0.5 + Self.ballRadius
+        let netTop = Self.tableHeight + Self.netHeight + activeBallRadius
+        let netBottom = Self.tableHeight - activeBallRadius
+        let netWidth = Self.tableWidth * 0.5 + activeBallRadius
         if hitPoint.y >= netBottom && hitPoint.y <= netTop && abs(hitPoint.z) <= netWidth {
             candidates.append(.init(fraction: hitFraction, normal: normal, kind: .net))
         }
     }
 
     func isOverTable(_ point: SIMD3<Float>) -> Bool {
-        abs(point.x) <= Self.tableLength * 0.5 + Self.ballRadius &&
-            abs(point.z) <= Self.tableWidth * 0.5 + Self.ballRadius
+        abs(point.x) <= Self.tableLength * 0.5 + activeBallRadius &&
+            abs(point.z) <= Self.tableWidth * 0.5 + activeBallRadius
     }
 
     func fraction(start: Float, end: Float, limit: Float) -> Float {

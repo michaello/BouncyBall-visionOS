@@ -49,17 +49,18 @@ struct TableTennisMatchSimulation {
     var peakHeights: [Float] = []
     private(set) var tableBounceCount = 0
     private(set) var contactCount = 0
+    var activeBallRadius = ballRadius
 
     let mass: Float = 0.0027
     let inertiaFactor: Float = 2.0 / 3.0
     let dragFactor: Float = 0.134
-    let magnusFactor: Float = 0.00055
+    let magnusFactor: Float = 0.0037
     let rollingImpactSpeed: Float = 0.10
     let stopLinearSpeed: Float = 0.006
     let stopAngularSpeed: Float = 0.35
     let settleFrameCount = 180
-    let tableSurface = Surface(normalRestitution: 0.93, lowImpactRetention: 0.86, lowImpactSpeed: 1.2, tangentFriction: 0.18, rollingFriction: 0.995)
-    let floorSurface = Surface(normalRestitution: 0.78, lowImpactRetention: 0.82, lowImpactSpeed: 1.0, tangentFriction: 0.24, rollingFriction: 0.985)
+    let tableSurface = Surface(normalRestitution: 0.92, lowImpactRetention: 0.86, lowImpactSpeed: 1.2, tangentFriction: 0.25, rollingFriction: 0.995)
+    let floorSurface = Surface(normalRestitution: 0.78, lowImpactRetention: 0.82, lowImpactSpeed: 1.0, tangentFriction: 0.30, rollingFriction: 0.985)
     let netSurface = Surface(normalRestitution: 0.24, lowImpactRetention: 0.9, lowImpactSpeed: 1.0, tangentFriction: 0.52, rollingFriction: 0.95)
 
     var isMovingUp = false
@@ -69,7 +70,13 @@ struct TableTennisMatchSimulation {
     var supportedSurface: ContactKind?
 
     var inertia: Float {
-        inertiaFactor * mass * Self.ballRadius * Self.ballRadius
+        inertiaFactor * mass * activeBallRadius * activeBallRadius
+    }
+
+    mutating func setBallRadius(_ radius: Float) {
+        activeBallRadius = min(max(radius, Self.ballRadius * 0.55), Self.ballRadius * 1.85)
+        position.y = max(position.y, activeBallRadius)
+        currentPeakCenterY = max(currentPeakCenterY, position.y)
     }
 
     mutating func reset(position: SIMD3<Float>, velocity: SIMD3<Float>, angularVelocity: SIMD3<Float>) {

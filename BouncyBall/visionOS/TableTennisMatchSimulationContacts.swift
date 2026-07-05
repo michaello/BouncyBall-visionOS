@@ -20,7 +20,9 @@ extension TableTennisMatchSimulation {
             if normalSpeed < 0 {
                 velocity -= normalSpeed * normal
             }
-            applyTangentialContact(normal: normal, surface: surface)
+            // low-speed settle contact. use a floor on the impact speed so friction can
+            // still convert leftover spin into rolling motion
+            applyTangentialContact(normal: normal, surface: surface, impactSpeed: max(impactSpeed, 0.35))
             velocity.y = 0
             clampToSurface(normal: normal, kind: kind)
             supportedSurface = kind
@@ -33,7 +35,7 @@ extension TableTennisMatchSimulation {
         }
 
         supportedSurface = nil
-        applyTangentialContact(normal: normal, surface: surface)
+        applyTangentialContact(normal: normal, surface: surface, impactSpeed: impactSpeed)
         clampToSurface(normal: normal, kind: kind)
         return ContactEvent(kind: kind, impactSpeed: impactSpeed)
     }
@@ -43,26 +45,43 @@ extension TableTennisMatchSimulation {
             return ContactEvent(kind: .net, impactSpeed: impactSpeed)
         }
 
-        let sideOffset = Self.ballRadius + 0.001
-        let topGrazeCenterY = Self.tableHeight + Self.netHeight + Self.ballRadius * 0.15
-        let grazedTopTape = position.y >= topGrazeCenterY
-        let incomingVerticalSpeed = velocity.y
-        let incomingLateralSpeed = velocity.z
+        let incomingVelocity = velocity
+        let travelDirection: Float = abs(incomingVelocity.x) > 0.0001 ? (incomingVelocity.x >= 0 ? 1 : -1) : -normal.x
+        let sideOffset = activeBallRadius + 0.001
+        let netBaseY = Self.tableHeight
+        let netTopY = Self.tableHeight + Self.netHeight
+        let speed01 = clampedNetValue(impactSpeed / 3.2)
+        let height01 = clampedNetValue((position.y - netBaseY) / max(Self.netHeight, 0.001))
+        let tapeBlend = clampedNetValue((position.y - (netTopY - activeBallRadius * 0.55)) / (activeBallRadius * 1.25))
+        let grazingTop = tapeBlend > 0.20
+        let rollingOverTape = tapeBlend > 0.55 || (grazingTop && incomingVelocity.y > -0.75 && impactSpeed < 2.65)
 
-        if grazedTopTape {
-            let passRetention: Float = impactSpeed < 1.8 ? 0.22 : 0.14
-            velocity.x = -normal.x * impactSpeed * passRetention
-            velocity.y = min(incomingVerticalSpeed * 0.18 - 0.06, 0.04)
-            velocity.z = incomingLateralSpeed * 0.45
-            position.x = -normal.x * sideOffset
+        // deterministic wobble in -1...1 standing in for where on the round tape the ball lands
+        let tapeWobble = sin(position.z * 137.0 + incomingVelocity.x * 61.0)
+
+        if rollingOverTape {
+            let forwardRetention = netBlend(0.16, 0.36, t: tapeBlend) * netBlend(0.92, 0.70, t: speed01)
+            let forwardSpeed = min(max(abs(incomingVelocity.x) * forwardRetention, 0.18), 0.92)
+            velocity.x = travelDirection * forwardSpeed
+            let tapeLift = -incomingVelocity.y * netBlend(0.10, 0.22, t: tapeBlend) + netBlend(0.015, 0.075, t: tapeBlend)
+            velocity.y = max(min(tapeLift + tapeWobble * 0.05, 0.18), -0.10)
+            velocity.z = incomingVelocity.z * 0.5 + tapeWobble * 0.04
+            position.x = travelDirection * sideOffset
         } else {
-            velocity.x = normal.x * impactSpeed * 0.04
-            velocity.y = min(incomingVerticalSpeed * 0.22, -0.16)
-            velocity.z = incomingLateralSpeed * 0.28
-            position.x = normal.x * sideOffset
+            let reboundRetention = netBlend(0.095, 0.045, t: height01) * netBlend(0.85, 0.65, t: speed01)
+            let reboundSpeed = min(max(impactSpeed * reboundRetention, 0.035), netBlend(0.20, 0.10, t: height01))
+            velocity.x = -travelDirection * reboundSpeed
+            velocity.y = min(incomingVelocity.y * 0.26 - netBlend(0.20, 0.13, t: height01), -0.14)
+            position.x = -travelDirection * sideOffset
         }
 
-        angularVelocity *= 0.32
+        if !rollingOverTape {
+            velocity.z = incomingVelocity.z * netBlend(0.42, 0.24, t: speed01)
+        }
+
+        // a tape graze barely touches the ball so spin survives. the mesh wraps around
+        // the ball and strips most of it
+        angularVelocity *= rollingOverTape ? netBlend(0.75, 0.55, t: speed01) : netBlend(0.30, 0.16, t: speed01)
         supportedSurface = nil
         restFrames = 0
         isMovingUp = velocity.y > 0
@@ -115,13 +134,31 @@ extension TableTennisMatchSimulation {
         return surface.normalRestitution * retention
     }
 
-    mutating func applyTangentialContact(normal: SIMD3<Float>, surface: Surface) {
-        let contactRadius = -normal * Self.ballRadius
+    func clampedNetValue(_ value: Float) -> Float {
+        min(max(value, 0), 1)
+    }
+
+    func netBlend(_ a: Float, _ b: Float, t: Float) -> Float {
+        a + (b - a) * clampedNetValue(t)
+    }
+
+    mutating func applyTangentialContact(normal: SIMD3<Float>, surface: Surface, impactSpeed: Float) {
+        let contactRadius = -normal * activeBallRadius
         let contactVelocity = velocity + cross(angularVelocity, contactRadius)
         let tangentVelocity = contactVelocity - dot(contactVelocity, normal) * normal
-        guard length(tangentVelocity) > 0.00001 else { return }
+        let tangentSpeed = length(tangentVelocity)
+        guard tangentSpeed > 0.00001 else { return }
 
-        let impulse = -mass * surface.tangentFriction * tangentVelocity
+        // Coulomb friction: the tangential impulse cannot exceed tangentFriction times the
+        // normal impulse. When less impulse is enough, the contact point stops sliding and
+        // the ball leaves rolling. This is what makes topspin kick forward off the table.
+        let restitution = effectiveRestitution(surface: surface, impactSpeed: impactSpeed)
+        let normalImpulse = mass * (1 + restitution) * impactSpeed
+        let frictionLimit = surface.tangentFriction * normalImpulse
+        // impulse that fully stops the contact point sliding. 0.4 comes from the
+        // hollow-sphere inertiaFactor 2/3: 1 / (1 + 1 / inertiaFactor)
+        let stickImpulse = mass * 0.4 * tangentSpeed
+        let impulse = -tangentVelocity / tangentSpeed * min(stickImpulse, frictionLimit)
         velocity += impulse / mass
         angularVelocity += cross(contactRadius, impulse) / inertia
 
@@ -134,14 +171,14 @@ extension TableTennisMatchSimulation {
         if normal.y > 0 {
             position.y = max(position.y, supportCenterY(for: kind))
         } else if normal.x < 0 {
-            position.x = min(position.x, -Self.ballRadius)
+            position.x = min(position.x, -activeBallRadius)
         } else if normal.x > 0 {
-            position.x = max(position.x, Self.ballRadius)
+            position.x = max(position.x, activeBallRadius)
         }
     }
 
     func supportCenterY(for kind: ContactKind) -> Float {
-        kind == .table ? Self.tableHeight + Self.ballRadius : Self.ballRadius
+        kind == .table ? Self.tableHeight + activeBallRadius : activeBallRadius
     }
 }
 #endif
