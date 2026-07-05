@@ -14,7 +14,21 @@ final class iPadTableTennisHostModel {
     static let ballRadius: Float = 0.04
     static let fixedTimeStep: Float = 1.0 / 120.0
 
-    var inputMode: iPadPaddleInputMode = .cameraHand {
+    static var tablePhysicsConfiguration: TableTennisPhysicsController.Configuration {
+        .tableTennis(
+            radius: ballRadius,
+            hasWalls: false,
+            wallHalfExtent: 1.6,
+            hasNet: true,
+            netCenterX: 0,
+            netBaseY: 0,
+            netHeight: netHeight,
+            netHalfWidth: tableWidth * 0.5 + 0.04,
+            netHalfThickness: 0.009
+        )
+    }
+
+    var inputMode: iPadPaddleInputMode = .twoPlayer {
         didSet {
             handleInputModeChanged()
         }
@@ -23,6 +37,9 @@ final class iPadTableTennisHostModel {
     var lastContact = "None"
     var bounceCount = 0
     var contactCount = 0
+    var leftScore = 0
+    var rightScore = 0
+    var twoPlayerRallyCount = 0
     var paused = false
     var controllerStatus: BouncyPaddleConnectionStatus = .idle
     var controllerDeviceName = "No iPhone"
@@ -42,6 +59,36 @@ final class iPadTableTennisHostModel {
     var debugReplayRunning = true
     var debugFrame: iPadCameraDebugFrame?
     var lastCameraHitResult = "none"
+    var guidedCaptureSessionId: String?
+    var guidedCapturePhase: GuidedCapturePhase = .idle
+    var guidedCaptureStepIndex = 0
+    var guidedCaptureStepStartedAt: TimeInterval?
+    var guidedCaptureLastResult = "Not analyzed"
+    var guidedCaptureRecordedStepCount = 0
+    var showBallDebugHUD = true
+    var showProjectedTrajectory = true
+    var ballDebugPosition = SIMD3<Float>.zero
+    var ballDebugVelocity = SIMD3<Float>.zero
+    var ballDebugAngularVelocity = SIMD3<Float>.zero
+    var ballDebugSpeed: Float = 0
+    var ballRadiusScale: Float = 1.0 {
+        didSet {
+            let clamped = min(max(ballRadiusScale, 0.55), 1.85)
+            if clamped != ballRadiusScale {
+                ballRadiusScale = clamped
+                return
+            }
+            applyBallDebugConfiguration()
+        }
+    }
+    var hitSpeedScale: Float = 1.0 {
+        didSet {
+            hitSpeedScale = min(max(hitSpeedScale, 0.55), 1.55)
+        }
+    }
+    var isReplayingRally = false
+    var lastRallyLength = 0
+    var storedRallyCount = 0
 
     let cameraInput = iPadCameraHandInputModel()
 
@@ -74,9 +121,10 @@ final class iPadTableTennisHostModel {
             debugScenario = scenario
         }
 
+        storedRallyCount = rallyStore.recordCount
         cameraInput.onDiagnostics = { [weak self] note in
             guard let self else { return }
-            self.trackingLog.appendEvent(mode: self.inputMode.rawValue, kind: "cameraDiagnostics", note: note)
+            self.trackingLog.appendEvent(mode: self.inputMode.rawValue, kind: "cameraDiagnostics", note: note, guidedCapture: self.guidedCaptureMetadata())
         }
     }
 
@@ -85,14 +133,23 @@ final class iPadTableTennisHostModel {
         category: "iPadHost"
     )
     @ObservationIgnored var rootEntity: Entity?
+    @ObservationIgnored var cameraEntity: PerspectiveCamera?
+    @ObservationIgnored var cameraAzimuth: Float = 0
+    @ObservationIgnored var cameraElevation: Float = 0.32
+    @ObservationIgnored var cameraOrbitDistance: Float = 3.42
+    @ObservationIgnored var lastCameraDragTranslation: CGSize?
+    @ObservationIgnored var cameraZoomBaseDistance: Float?
     @ObservationIgnored var ballEntity: ModelEntity?
+    @ObservationIgnored var clothBallColliderEntity: Entity?
+    @ObservationIgnored var projectedTrajectoryMarkers: [ModelEntity] = []
     @ObservationIgnored var paddleEntity: Entity?
+    @ObservationIgnored var opponentPaddleEntity: Entity?
     @ObservationIgnored var phoneClient: BouncyPaddleClient?
     @ObservationIgnored var latestPhoneSample: BouncyPaddleMotionSample?
     @ObservationIgnored var neutralPhoneAttitude: simd_quatf?
     @ObservationIgnored var neutralCameraPoint: SIMD3<Float>?
     @ObservationIgnored var simulation = TableTennisPhysicsController(
-        configuration: .tableTennis(radius: iPadTableTennisHostModel.ballRadius, hasWalls: false, wallHalfExtent: 1.6),
+        configuration: iPadTableTennisHostModel.tablePhysicsConfiguration,
         position: SIMD3<Float>(0.92, iPadTableTennisHostModel.ballRadius + 0.22, 0),
         velocity: SIMD3<Float>(-1.7, 0.22, 0.05),
         angularVelocity: SIMD3<Float>(-12, 0, 3)
@@ -101,6 +158,11 @@ final class iPadTableTennisHostModel {
     @ObservationIgnored var lastPhoneHitTime: TimeInterval = 0
     @ObservationIgnored var lastCameraHitTime: TimeInterval = 0
     @ObservationIgnored var lastManualHitTime: TimeInterval = 0
+    @ObservationIgnored var lastLeftSimHitTime: TimeInterval = 0
+    @ObservationIgnored var lastRightSimHitTime: TimeInterval = 0
+    @ObservationIgnored var twoPlayerServingRight = true
+    @ObservationIgnored var leftTwoPlayerAI = TableTennisSimulatedPlayerAIState()
+    @ObservationIgnored var rightTwoPlayerAI = TableTennisSimulatedPlayerAIState()
     @ObservationIgnored var latestCameraControlSample: iPadCameraHandSample?
     @ObservationIgnored var lastProcessedCameraSequence: UInt64?
     @ObservationIgnored var cameraPaddleTargetPosition: SIMD3<Float>?
@@ -117,5 +179,36 @@ final class iPadTableTennisHostModel {
     @ObservationIgnored var lastCameraHitDecisionLogTime: TimeInterval = 0
     @ObservationIgnored var lastCameraUIStateUpdateTime: TimeInterval = 0
     @ObservationIgnored let trackingLog = iPadTrackingLogStore()
+    @ObservationIgnored let rallyStore = TableTennisRallyRecordStore()
+    @ObservationIgnored var activeRallyShots: [TableTennisRallyShotRecord] = []
+    @ObservationIgnored var rallyRecordStartedAt: TimeInterval = 0
+    @ObservationIgnored var rallyRecordStartedDate = Date()
+    @ObservationIgnored var rallyReplayer: TableTennisRallyReplayer?
+    // nil means no verdict (default blue). false paints the projected trajectory red
+    @ObservationIgnored var projectedShotSucceeds: Bool?
+    @ObservationIgnored var appliedTrajectoryTintSucceeds: Bool?
+    @ObservationIgnored var lastShotVerdict: TableTennisRallyPlanner.ReturnableVerdict?
+
+    var activeBallRadius: Float {
+        Self.ballRadius * ballRadiusScale
+    }
+
+    var activeBallScale: Float {
+        activeBallRadius / Self.ballRadius
+    }
+
+    var activeTablePhysicsConfiguration: TableTennisPhysicsController.Configuration {
+        .tableTennis(
+            radius: activeBallRadius,
+            hasWalls: false,
+            wallHalfExtent: 1.6,
+            hasNet: true,
+            netCenterX: 0,
+            netBaseY: 0,
+            netHeight: Self.netHeight,
+            netHalfWidth: Self.tableWidth * 0.5 + 0.04,
+            netHalfThickness: 0.009
+        )
+    }
 }
 #endif

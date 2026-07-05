@@ -62,12 +62,12 @@ extension iPadTableTennisHostModel {
         strikeScore: Float
     ) {
         let startPosition = SIMD3<Float>(
-            max(-Self.tableLength * 0.5 + Self.ballRadius + 0.05, min(paddle.position.x + 0.18, -0.72)),
-            max(Self.ballRadius + 0.06, min(paddle.position.y, 0.62)),
+            max(-Self.tableLength * 0.5 + activeBallRadius + 0.05, min(paddle.position.x + 0.18, -0.72)),
+            max(activeBallRadius + 0.06, min(paddle.position.y, 0.62)),
             max(-Self.tableWidth * 0.45, min(paddle.position.z, Self.tableWidth * 0.45))
         )
         simulation = TableTennisPhysicsController(
-            configuration: .tableTennis(radius: Self.ballRadius, hasWalls: false, wallHalfExtent: 1.6),
+            configuration: activeTablePhysicsConfiguration,
             position: startPosition,
             velocity: .zero,
             angularVelocity: .zero

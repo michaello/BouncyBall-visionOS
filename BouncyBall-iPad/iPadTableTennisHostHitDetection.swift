@@ -8,6 +8,8 @@ import simd
 extension iPadTableTennisHostModel {
     func detectActivePaddleHit(now: TimeInterval) {
         switch inputMode {
+        case .twoPlayer:
+            break
         case .phone:
             detectPhoneHit(now: now)
         case .cameraHand:
@@ -37,16 +39,39 @@ extension iPadTableTennisHostModel {
     }
 
     func applyHit(direction: SIMD3<Float>, speed: Float, spin: SIMD3<Float>, label: String) {
-        simulation.applyHandHit(direction: direction, speed: speed, spin: spin)
+        let adjustedSpeed = scaledHitSpeed(speed)
+        simulation.applyHandHit(direction: direction, speed: adjustedSpeed, spin: spin)
         paused = false
         lastContact = label
         status = label
-        logger.info("hit label=\(label, privacy: .public) speed=\(speed, privacy: .public)")
+        logger.info("hit label=\(label, privacy: .public) speed=\(adjustedSpeed, privacy: .public)")
     }
 
     func syncBall() {
+        let scale = SIMD3<Float>(repeating: activeBallScale)
         ballEntity?.position = simulation.position
         ballEntity?.orientation = simulation.orientation
+        ballEntity?.scale = scale
+        clothBallColliderEntity?.position = simulation.position
+        clothBallColliderEntity?.scale = scale
+        ballDebugPosition = simulation.position
+        ballDebugVelocity = simulation.velocity
+        ballDebugAngularVelocity = simulation.angularVelocity
+        ballDebugSpeed = length(simulation.velocity)
+    }
+
+    func applyBallDebugConfiguration() {
+        simulation.replaceConfiguration(activeTablePhysicsConfiguration)
+        syncBall()
+        updateProjectedTrajectoryMarkers()
+    }
+
+    func scaledHitSpeed(_ speed: Float) -> Float {
+        speed * hitSpeedScale
+    }
+
+    func scaledLaunchVelocity(_ velocity: SIMD3<Float>) -> SIMD3<Float> {
+        velocity * hitSpeedScale
     }
 
     func movePaddle(
@@ -55,7 +80,26 @@ extension iPadTableTennisHostModel {
         positionBlend: Float = 0.46,
         orientationBlend: Float = 0.36
     ) {
-        guard let paddle = paddleEntity else { return }
+        movePaddle(paddleEntity, to: position, orientation: orientation, positionBlend: positionBlend, orientationBlend: orientationBlend)
+    }
+
+    func moveOpponentPaddle(
+        to position: SIMD3<Float>,
+        orientation: simd_quatf,
+        positionBlend: Float = 0.46,
+        orientationBlend: Float = 0.36
+    ) {
+        movePaddle(opponentPaddleEntity, to: position, orientation: orientation, positionBlend: positionBlend, orientationBlend: orientationBlend)
+    }
+
+    private func movePaddle(
+        _ paddle: Entity?,
+        to position: SIMD3<Float>,
+        orientation: simd_quatf,
+        positionBlend: Float,
+        orientationBlend: Float
+    ) {
+        guard let paddle else { return }
         paddle.position = mix(paddle.position, position, t: positionBlend)
         paddle.orientation = simd_slerp(paddle.orientation, orientation, orientationBlend)
     }

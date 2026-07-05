@@ -75,10 +75,19 @@ struct iPadTableTennisBottomBar: View {
             }
             .buttonStyle(.bordered)
 
-            Button(action: model.calibrateActiveInput) {
-                Label("Calibrate", systemImage: "scope")
+            if model.inputMode == .twoPlayer {
+                Button(action: model.startRallyReplay) {
+                    Label(model.isReplayingRally ? "Replaying" : "Replay", systemImage: "memories")
+                }
+                .buttonStyle(.bordered)
+                .disabled(model.storedRallyCount == 0 && !model.isReplayingRally)
+                .accessibilityIdentifier("twoPlayerReplayRally")
+            } else {
+                Button(action: model.calibrateActiveInput) {
+                    Label("Calibrate", systemImage: "scope")
+                }
+                .buttonStyle(.bordered)
             }
-            .buttonStyle(.bordered)
 
             if model.inputMode == .phone {
                 Button(action: model.startPhoneBrowsing) {

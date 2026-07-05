@@ -47,6 +47,8 @@ extension iPadTableTennisHostModel {
             }
         case .latencyProbe(let probe):
             handleLatencyProbe(probe)
+        case .hapticPulse:
+            break
         }
     }
 
