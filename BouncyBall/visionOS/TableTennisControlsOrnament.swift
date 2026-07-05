@@ -13,28 +13,34 @@ struct TableTennisControlsOrnament: View {
             TableTennisControlsHeader(model: model)
             TabView(selection: $model.selectedTab) {
                 TableTennisMatchControlsTab(model: model)
+                    .inspectorTabBody()
                     .tabItem { Label(TableTennisControlTab.match.rawValue, systemImage: TableTennisControlTab.match.systemImage) }
                     .tag(TableTennisControlTab.match)
 
                 TableTennisControllerControlsTab(model: model)
+                    .inspectorTabBody()
                     .tabItem { Label(TableTennisControlTab.controller.rawValue, systemImage: TableTennisControlTab.controller.systemImage) }
                     .tag(TableTennisControlTab.controller)
 
                 TableTennisTrainingControlsTab(model: model, onToggleHandInputSpace: toggleHandInputSpace)
+                    .inspectorTabBody()
                     .tabItem { Label(TableTennisControlTab.training.rawValue, systemImage: TableTennisControlTab.training.systemImage) }
                     .tag(TableTennisControlTab.training)
 
                 TableTennisPhysicsControlsTab(model: model)
+                    .inspectorTabBody()
                     .tabItem { Label(TableTennisControlTab.physics.rawValue, systemImage: TableTennisControlTab.physics.systemImage) }
                     .tag(TableTennisControlTab.physics)
 
                 TableTennisDiagnosticsControlsTab(model: model)
+                    .inspectorTabBody()
                     .tabItem { Label(TableTennisControlTab.diagnostics.rawValue, systemImage: TableTennisControlTab.diagnostics.systemImage) }
                     .tag(TableTennisControlTab.diagnostics)
             }
         }
         .padding(20)
         .task {
+            guard TableTennisExperienceModel.autoOpensHandInputSpace else { return }
             await openHandInputSpaceIfNeeded()
         }
     }
@@ -68,6 +74,17 @@ struct TableTennisControlsOrnament: View {
         @unknown default:
             model.markHandInputSpaceUnavailable("Immersive unavailable")
         }
+    }
+}
+
+private extension View {
+    func inspectorTabBody() -> some View {
+        ScrollView(.vertical) {
+            self
+                .padding(.trailing, 6)
+                .frame(maxWidth: .infinity, alignment: .leading)
+        }
+        .scrollIndicators(.visible)
     }
 }
 #endif
