@@ -9,17 +9,21 @@ import simd
 
 extension TableTennisExperienceModel {
     func startPhoneControllerBrowsing() {
-        print("[PhonePaddle] start browse requested")
+        phoneLogger.info("start browse requested")
+        PaddleControllerDebugLog.append("vision browse requested mode=\(paddleMode.rawValue)")
         if phoneClient == nil {
             let client = BouncyPaddleClient()
             client.onStateChange = { [weak self] status in
-                print("[PhonePaddle] state \(status.label)")
+                self?.phoneLogger.info("state \(status.label, privacy: .public)")
+                PaddleControllerDebugLog.append("vision status \(status.label)")
                 self?.controllerStatus = status
                 switch status {
                 case .failed(let reason), .waiting(let reason):
                     self?.controllerWarning = Self.shortPhoneControllerReason(reason)
                 case .connected:
-                    self?.setPaddleMode(.phoneController)
+                    if self?.paddleMode != .phoneHeldController {
+                        self?.setPaddleMode(.phoneController)
+                    }
                     self?.selectedTab = .controller
                     self?.controllerWarning = nil
                     self?.sendPhoneLatencyProbe()
@@ -28,6 +32,7 @@ extension TableTennisExperienceModel {
                 }
             }
             client.onWarning = { [weak self] reason in
+                PaddleControllerDebugLog.append("vision warning \(reason)")
                 self?.controllerWarning = Self.shortPhoneControllerReason(reason)
             }
             client.onMessage = { [weak self] message in
@@ -42,6 +47,7 @@ extension TableTennisExperienceModel {
     }
 
     func disconnectPhoneController() {
+        PaddleControllerDebugLog.append("vision disconnect phone controller")
         phoneClient?.send(.controllerEvent(.disconnect))
         phoneClient?.disconnect()
         phoneClient = nil
@@ -50,15 +56,21 @@ extension TableTennisExperienceModel {
         phoneMotionRunning = false
         controllerStatus = .disconnected
         controllerEnabled = false
+        phoneHeldReady = false
+        phoneHeldStatus = "Missing phone"
+        phoneHeldSampleAgeMilliseconds = nil
         lastControllerSampleAgeMilliseconds = nil
         pendingLatencyProbes.removeAll()
-        paddleProxyEntity?.isEnabled = false
+        if paddleMode == .phoneController {
+            paddleProxyEntity?.isEnabled = false
+        }
     }
 
     func calibratePhoneController() {
         guard let latestPhoneSample else {
             controllerWarning = "Waiting for motion samples"
             controllerCalibrated = false
+            PaddleControllerDebugLog.append("vision calibrate rejected because no motion sample")
             return
         }
 
@@ -66,33 +78,56 @@ extension TableTennisExperienceModel {
         neutralPhoneGravity = latestPhoneSample.gravity.simdValue
         controllerCalibrated = true
         controllerWarning = nil
+        if paddleMode == .phoneHeldController {
+            handPaddleMounted = false
+            resetMountedHandTrackingState(resetSelectedHand: false)
+            phoneHeldStatus = "Calibration set"
+        }
+        PaddleControllerDebugLog.append("vision phone calibrated mode=\(paddleMode.rawValue) sequence=\(latestPhoneSample.sequence)")
         phoneClient?.send(.controllerEvent(.calibrate))
+    }
+
+    func sendPhoneHitHaptic(speed: Float) {
+        let normalized = max(0, min(1, speed / 5.5))
+        phoneClient?.send(.hapticPulse(.init(intensity: 0.45 + normalized * 0.55)))
     }
 
     func handlePhoneMessage(_ message: BouncyPaddleMessage) {
         switch message {
         case .handshake(let handshake):
-            print("[PhonePaddle] handshake \(handshake.deviceName)")
+            phoneLogger.info("handshake \(handshake.deviceName, privacy: .public)")
+            PaddleControllerDebugLog.append("vision received handshake \(handshake.deviceName)")
             controllerDeviceName = handshake.deviceName
-            setPaddleMode(.phoneController)
+            if paddleMode != .phoneHeldController {
+                setPaddleMode(.phoneController)
+            }
             sendHandshake()
             sendPhoneLatencyProbe()
         case .controllerState(let state):
-            print("[PhonePaddle] controller state \(state.deviceName) \(state.sampleRate)Hz")
+            phoneLogger.info("controller state \(state.deviceName, privacy: .public) \(state.sampleRate, privacy: .public)Hz")
+            PaddleControllerDebugLog.append("vision controller state \(state.deviceName) rate=\(String(format: "%.1f", state.sampleRate)) running=\(state.motionRunning)")
             controllerDeviceName = state.deviceName
             controllerSampleRate = state.sampleRate
             controllerBatteryState = state.batteryState
             phoneMotionRunning = state.motionRunning
             if state.motionRunning {
-                setPaddleMode(.phoneController)
+                if !paddleMode.usesPhoneMotion {
+                    setPaddleMode(.phoneController)
+                }
                 controllerWarning = nil
             } else {
                 controllerEnabled = false
                 lastControllerSampleAgeMilliseconds = nil
-                paddleProxyEntity?.isEnabled = false
+                if paddleMode == .phoneController {
+                    paddleProxyEntity?.isEnabled = false
+                }
                 controllerWarning = "Motion stopped on phone"
+                if paddleMode == .phoneHeldController {
+                    phoneHeldReady = false
+                    phoneHeldStatus = "Phone motion stopped"
+                }
             }
-            controllerEnabled = state.motionRunning && paddleMode == .phoneController
+            controllerEnabled = state.motionRunning && paddleMode.usesPhoneMotion
         case .motionSample(let sample):
             phoneMotionRunning = true
             latestPhoneSample = sample
@@ -103,14 +138,19 @@ extension TableTennisExperienceModel {
                 neutralPhoneAttitude = sample.attitudeQuaternion.simdValue
                 neutralPhoneGravity = sample.gravity.simdValue
                 controllerCalibrated = true
-                rallyStatus = "Phone calibrated"
+                rallyStatus = paddleMode == .phoneHeldController ? "Phone Held calibrated" : "Phone calibrated"
                 lastContact = "Phone ready"
+                if paddleMode == .phoneHeldController {
+                    phoneHeldStatus = "Phone motion ready"
+                }
+                PaddleControllerDebugLog.append("vision auto calibrated first phone sample mode=\(paddleMode.rawValue) sequence=\(sample.sequence)")
             }
-            if paddleMode == .phoneController {
+            if paddleMode.usesPhoneMotion {
                 controllerEnabled = true
             }
         case .controllerEvent(let event):
-            print("[PhonePaddle] command \(event.rawValue)")
+            phoneLogger.info("command \(event.rawValue, privacy: .public)")
+            PaddleControllerDebugLog.append("vision command \(event.rawValue)")
             switch event {
             case .calibrate:
                 calibratePhoneController()
@@ -119,10 +159,12 @@ extension TableTennisExperienceModel {
             case .serve:
                 servePhonePracticeBall()
             case .reset:
-                setPaddleMode(.phoneController)
+                if paddleMode != .phoneHeldController {
+                    setPaddleMode(.phoneController)
+                }
                 resetBall()
-                rallyStatus = "Phone reset"
-                lastContact = "Phone reset"
+                rallyStatus = paddleMode == .phoneHeldController ? "Phone Held reset" : "Phone reset"
+                lastContact = rallyStatus
             case .pause:
                 togglePause()
                 rallyStatus = paused ? "Phone paused" : "Phone resumed"
@@ -135,6 +177,8 @@ extension TableTennisExperienceModel {
             }
         case .latencyProbe(let probe):
             handlePhoneLatencyProbe(probe)
+        case .hapticPulse:
+            break
         }
     }
 
