@@ -29,7 +29,7 @@ struct iPadCameraStatusView: View {
                     .frame(width: 240, alignment: .leading)
                 HStack(spacing: 8) {
                     iPadMetric("Conf", "\(Int((model.handConfidence * 100).rounded()))%", width: 58)
-                    iPadMetric("Depth", model.handDepthAvailable ? "On" : "2D", width: 54)
+                    iPadMetric("Depth", model.handDepthAvailable ? "Approx" : "2D approx", width: 78)
                     iPadMetric("Age", model.handSampleAgeMilliseconds.map { "\(Int($0)) ms" } ?? "----", width: 72)
                 }
                 if let warning = model.cameraInput.warning {
@@ -57,7 +57,8 @@ struct iPadCameraStatusView: View {
                     HStack(spacing: 10) {
                         iPadMetric("Source", model.cameraInput.latestSample?.source ?? "None", width: 116)
                         iPadMetric("Confidence", "\(Int((model.handConfidence * 100).rounded()))%", width: 96)
-                        iPadMetric("Depth", model.handDepthAvailable ? "On" : "2D", width: 78)
+                        iPadMetric("Depth", model.handDepthAvailable ? "Approx Z" : "2D approx", width: 96)
+                        iPadMetric("6DOF", "Approx", width: 72)
                         iPadMetric("Seq", "\(model.cameraInput.sampleCounter)", width: 104)
                         iPadMetric("Age", model.handSampleAgeMilliseconds.map { "\(Int($0)) ms" } ?? "----", width: 104)
                     }

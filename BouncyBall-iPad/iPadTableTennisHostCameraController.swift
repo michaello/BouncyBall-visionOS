@@ -116,7 +116,7 @@ extension iPadTableTennisHostModel {
             )
             logDebugReplay(now: now, frame: debugFrame)
             if let debugFrame {
-                trackingLog.appendCameraFrame(debugFrame, mode: inputMode.rawValue, sampleTimestamp: sample.timestamp)
+                trackingLog.appendCameraFrame(debugFrame, mode: inputMode.rawValue, sampleTimestamp: sample.timestamp, guidedCapture: guidedCaptureMetadata())
             }
         }
         logCameraController(now: now, sample: sample, position: position)

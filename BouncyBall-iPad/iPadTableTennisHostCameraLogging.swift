@@ -71,7 +71,8 @@ extension iPadTableTennisHostModel {
             verticalSmash: verticalSmash,
             strikeScore: strikeScore,
             distance: distance,
-            maxDistance: maxDistance
+            maxDistance: maxDistance,
+            guidedCapture: guidedCaptureMetadata()
         )
         NSLog(
             "[BouncyBallCamera] hit %@ source=%@ seq=%llu conf=%.2f velocity=(%.2f,%.2f) speed=%.2f vertical=%.2f score=%.2f distance=%.2f maxDistance=%.2f ball=(%.2f,%.2f,%.2f) paused=%@",

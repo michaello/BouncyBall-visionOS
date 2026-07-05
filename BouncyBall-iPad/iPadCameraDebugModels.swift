@@ -41,12 +41,14 @@ struct iPadCameraPaddleFilter {
     private var lastFilteredPoint: SIMD3<Float>?
     private var smoothedVelocity = SIMD2<Float>(0, 0)
     private var lastTime: TimeInterval?
+    private var pointFilter = iPadOneEuroPointFilter(minimumCutoff: 5.0, beta: 0.5)
 
     mutating func reset() {
         filteredPoint = nil
         lastFilteredPoint = nil
         smoothedVelocity = .zero
         lastTime = nil
+        pointFilter.reset()
     }
 
     mutating func update(rawPoint: SIMD3<Float>, confidence: Float, now: TimeInterval) -> iPadCameraFilterResult {
@@ -64,20 +66,9 @@ struct iPadCameraPaddleFilter {
             limited = rawPoint
         }
 
-        let limitedDistance = length(limited - previous)
-        let speed = limitedDistance / dt
-        let confidenceFactor = clampFloat((confidence - 0.14) / 0.56, 0, 1)
-        let jitterDeadband: Float = confidence < 0.36 ? 0.010 : 0.005
-        let suspiciousJump = lowConfidenceJump
-        let alpha: Float
-        if suspiciousJump {
-            alpha = 0.20 + confidenceFactor * 0.18
-        } else if limitedDistance < jitterDeadband {
-            alpha = 0.16 + confidenceFactor * 0.12
-        } else {
-            alpha = clampFloat(0.34 + speed * 0.055 + confidenceFactor * 0.18, 0.36, 0.86)
-        }
-        let next = previous + (limited - previous) * alpha
+        let filteredXY = pointFilter.update(SIMD2<Float>(limited.x, limited.y), timestamp: now)
+        let alpha = pointFilter.lastAlpha
+        let next = SIMD3<Float>(filteredXY.x, filteredXY.y, limited.z)
         let previousForVelocity = lastFilteredPoint ?? previous
         let instantVelocity = SIMD2<Float>(
             (next.x - previousForVelocity.x) / dt,
@@ -99,6 +90,56 @@ struct iPadCameraPaddleFilter {
             jump: distance,
             alpha: alpha
         )
+    }
+}
+
+private struct iPadOneEuroPointFilter {
+    var minimumCutoff: Float
+    var beta: Float
+    var derivativeCutoff: Float = 1.0
+    private var previousValue: SIMD2<Float>?
+    private var previousDerivative = SIMD2<Float>(0, 0)
+    private var lastTime: TimeInterval?
+    private(set) var lastAlpha: Float = 1
+
+    init(minimumCutoff: Float, beta: Float, derivativeCutoff: Float = 1.0) {
+        self.minimumCutoff = minimumCutoff
+        self.beta = beta
+        self.derivativeCutoff = derivativeCutoff
+    }
+
+    mutating func reset() {
+        previousValue = nil
+        previousDerivative = SIMD2<Float>(0, 0)
+        lastTime = nil
+        lastAlpha = 1
+    }
+
+    mutating func update(_ value: SIMD2<Float>, timestamp: TimeInterval) -> SIMD2<Float> {
+        let dt = max(Float(timestamp - (lastTime ?? timestamp)), 1.0 / 120.0)
+        guard let previousValue else {
+            self.previousValue = value
+            lastTime = timestamp
+            lastAlpha = 1
+            return value
+        }
+
+        let derivative = (value - previousValue) / dt
+        let derivativeAlpha = Self.alpha(cutoff: derivativeCutoff, dt: dt)
+        let derivativeHat = previousDerivative + (derivative - previousDerivative) * derivativeAlpha
+        let cutoff = minimumCutoff + beta * length(derivativeHat)
+        let alpha = Self.alpha(cutoff: cutoff, dt: dt)
+        let filtered = previousValue + (value - previousValue) * alpha
+        self.previousValue = filtered
+        previousDerivative = derivativeHat
+        lastTime = timestamp
+        lastAlpha = alpha
+        return filtered
+    }
+
+    private static func alpha(cutoff: Float, dt: Float) -> Float {
+        let tau = 1.0 / (2.0 * Float.pi * max(cutoff, 0.0001))
+        return 1.0 / (1.0 + tau / max(dt, 0.0001))
     }
 }
 

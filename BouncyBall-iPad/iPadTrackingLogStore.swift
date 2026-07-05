@@ -52,9 +52,9 @@ final class iPadTrackingLogStore {
         ))
     }
 
-    func appendCameraFrame(_ frame: iPadCameraDebugFrame, mode: String, sampleTimestamp: TimeInterval) {
+    func appendCameraFrame(_ frame: iPadCameraDebugFrame, mode: String, sampleTimestamp: TimeInterval, guidedCapture: GuidedCaptureTraceMetadata? = nil) {
         let now = Date().timeIntervalSinceReferenceDate
-        append(iPadTrackingLogRecord(
+        var record = iPadTrackingLogRecord(
             kind: "cameraFrame",
             wallTime: now,
             appTime: now - appStart,
@@ -81,7 +81,9 @@ final class iPadTrackingLogStore {
             depthDelta: frame.depthDelta,
             hitState: frame.hitState,
             note: nil
-        ))
+        )
+        record.applyGuidedCapture(guidedCapture)
+        append(record)
     }
 
     func appendHit(
@@ -92,10 +94,11 @@ final class iPadTrackingLogStore {
         verticalSmash: Float,
         strikeScore: Float,
         distance: Float,
-        maxDistance: Float
+        maxDistance: Float,
+        guidedCapture: GuidedCaptureTraceMetadata? = nil
     ) {
         let now = Date().timeIntervalSinceReferenceDate
-        append(iPadTrackingLogRecord(
+        var record = iPadTrackingLogRecord(
             kind: "cameraHit",
             wallTime: now,
             appTime: now - appStart,
@@ -122,12 +125,20 @@ final class iPadTrackingLogStore {
             depthDelta: nil,
             hitState: result,
             note: String(format: "speed=%.3f vertical=%.3f score=%.3f distance=%.3f maxDistance=%.3f", velocity, verticalSmash, strikeScore, distance, maxDistance)
-        ))
+        )
+        record.applyGuidedCapture(guidedCapture)
+        append(record)
     }
 
-    func appendEvent(mode: String, kind: String, note: String) {
+    func appendEvent(
+        mode: String,
+        kind: String,
+        note: String,
+        ballPosition: SIMD3<Float>? = nil,
+        guidedCapture: GuidedCaptureTraceMetadata? = nil
+    ) {
         let now = Date().timeIntervalSinceReferenceDate
-        append(iPadTrackingLogRecord(
+        var record = iPadTrackingLogRecord(
             kind: kind,
             wallTime: now,
             appTime: now - appStart,
@@ -145,7 +156,7 @@ final class iPadTrackingLogStore {
             targetPaddle: nil,
             renderedPaddle: nil,
             renderedStep: nil,
-            ball: nil,
+            ball: ballPosition.map(iPadTrackingLogVector3.init),
             velocity: nil,
             yaw: nil,
             pitch: nil,
@@ -154,7 +165,9 @@ final class iPadTrackingLogStore {
             depthDelta: nil,
             hitState: nil,
             note: note
-        ))
+        )
+        record.applyGuidedCapture(guidedCapture)
+        append(record)
     }
 
     private func append(_ record: iPadTrackingLogRecord) {
