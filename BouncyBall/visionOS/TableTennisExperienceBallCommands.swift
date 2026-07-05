@@ -18,8 +18,9 @@ extension TableTennisExperienceModel {
         clearedNetSinceHit = false
         netTouchedSinceHit = false
         currentHitIsServe = false
+        resetSimulatedGamePlayers()
         resetSimulation(
-            position: SIMD3<Float>(-0.9, TableTennisMatchSimulation.tableHeight + TableTennisMatchSimulation.ballRadius + 0.18, 0),
+            position: SIMD3<Float>(-0.9, TableTennisMatchSimulation.tableHeight + activeBallRadius + 0.18, 0),
             velocity: .zero,
             angularVelocity: .zero,
             contactLabel: "Ready",
@@ -30,14 +31,16 @@ extension TableTennisExperienceModel {
     func serve() {
         let side: RallySide = autoRally ? nextAutoServer : (simulation.position.x <= 0 ? .left : .right)
         let directionX = side.forwardX
+        let serveSpin = SIMD3<Float>(-randomFloat(24...42), randomFloat(-18...18), directionX * randomFloat(8...16)) * randomFloat(botProficiency.profile.spinScale)
         let servePosition: SIMD3<Float>
         let serveVelocity: SIMD3<Float>
+        var servePlan: TableTennisShotPlan?
         if autoRally {
-            (servePosition, serveVelocity) = autoServeState(for: side)
+            (servePosition, serveVelocity, servePlan) = autoServeState(for: side, spin: serveSpin)
         } else {
             servePosition = SIMD3<Float>(
                 side == .left ? -(TableTennisMatchSimulation.tableLength * 0.5 - 0.34) : (TableTennisMatchSimulation.tableLength * 0.5 - 0.34),
-                TableTennisMatchSimulation.tableHeight + TableTennisMatchSimulation.ballRadius + 0.18,
+                TableTennisMatchSimulation.tableHeight + activeBallRadius + 0.18,
                 randomFloat(-0.16...0.16)
             )
             serveVelocity = SIMD3<Float>(directionX * randomFloat(2.25...2.75), randomFloat(0.80...1.05), randomFloat(-0.18...0.18))
@@ -56,6 +59,7 @@ extension TableTennisExperienceModel {
         manualPause = false
         rallyShotCount = autoRally ? 1 : rallyShotCount
         rallyStatus = autoRally ? "\(side.label) serve" : "Serve"
+        resetSimulatedGamePlayers()
         logRally("serve server=\(side.label) expected=\(side.label)")
         if autoRally {
             logRally("serve first bounce side=\(side.label) next=\(side.opponent.label)")
@@ -63,13 +67,19 @@ extension TableTennisExperienceModel {
         resetSimulation(
             position: servePosition,
             velocity: serveVelocity,
-            angularVelocity: SIMD3<Float>(-randomFloat(24...42), randomFloat(-18...18), directionX * randomFloat(8...16)) * randomFloat(botProficiency.profile.spinScale),
+            angularVelocity: serveSpin,
             contactLabel: "Serve"
         )
+        if let servePlan {
+            injectReceiverIntercept(for: side.opponent, plan: servePlan, now: Date().timeIntervalSinceReferenceDate)
+        }
     }
 
     func servePhonePracticeBall() {
-        setPaddleMode(.phoneController)
+        let preservesPhoneHeld = paddleMode == .phoneHeldController
+        if !preservesPhoneHeld {
+            setPaddleMode(.phoneController)
+        }
         pointAnnouncement = nil
         autoRestartAt = nil
         lastAutoHitter = .right
@@ -82,11 +92,11 @@ extension TableTennisExperienceModel {
         currentHitIsServe = false
         manualPause = false
         rallyShotCount = 0
-        rallyStatus = "Phone feed"
+        rallyStatus = preservesPhoneHeld ? "Phone Held feed" : "Phone feed"
         resetSimulation(
             position: SIMD3<Float>(
                 TableTennisMatchSimulation.tableLength * 0.5 - 0.34,
-                TableTennisMatchSimulation.tableHeight + TableTennisMatchSimulation.ballRadius + 0.24,
+                TableTennisMatchSimulation.tableHeight + activeBallRadius + 0.24,
                 randomFloat(-0.18...0.18)
             ),
             velocity: SIMD3<Float>(
@@ -95,9 +105,9 @@ extension TableTennisExperienceModel {
                 randomFloat(-0.12...0.12)
             ),
             angularVelocity: SIMD3<Float>(-randomFloat(14...26), randomFloat(-8...8), -randomFloat(6...12)),
-            contactLabel: "Phone feed"
+            contactLabel: rallyStatus
         )
-        logRally("phone_feed target=Left")
+        logRally(preservesPhoneHeld ? "phone_held_feed target=Left" : "phone_feed target=Left")
     }
 
     func drop() {
@@ -106,7 +116,7 @@ extension TableTennisExperienceModel {
         resetSimulation(
             position: SIMD3<Float>(
                 dropSurface == .table ? -0.52 : -1.10,
-                surfaceY + TableTennisMatchSimulation.ballRadius + dropClearance,
+                surfaceY + activeBallRadius + dropClearance,
                 0
             ),
             velocity: .zero,
@@ -153,20 +163,31 @@ extension TableTennisExperienceModel {
         }
     }
 
-    private func autoServeState(for side: RallySide) -> (SIMD3<Float>, SIMD3<Float>) {
+    private func autoServeState(for side: RallySide, spin: SIMD3<Float>) -> (SIMD3<Float>, SIMD3<Float>, TableTennisShotPlan?) {
         let profile = botProficiency.profile
         let servePosition = SIMD3<Float>(
             side == .left ? -randomFloat(0.34...0.46) : randomFloat(0.34...0.46),
-            TableTennisMatchSimulation.tableHeight + TableTennisMatchSimulation.ballRadius + 0.025,
+            TableTennisMatchSimulation.tableHeight + activeBallRadius + 0.025,
             randomFloat(-0.16...0.16)
         )
+        let targetZ = randomFloat(-0.38...0.38) + randomFloat((-profile.targetJitter * 0.35)...(profile.targetJitter * 0.35))
+        if let plan = plannedCourtShot(
+            from: servePosition,
+            targetZ: targetZ,
+            spin: spin,
+            forwardX: side.forwardX,
+            preferredDepth: randomFloat(0.50...0.85),
+            paceScale: randomFloat(0.92...1.15)
+        ) {
+            return (servePosition, plan.velocity, plan)
+        }
         let receiverTarget = SIMD3<Float>(
             side == .left ? randomFloat(0.58...1.08) : -randomFloat(0.58...1.08),
-            TableTennisMatchSimulation.tableHeight + TableTennisMatchSimulation.ballRadius,
-            randomFloat(-0.38...0.38) + randomFloat((-profile.targetJitter * 0.35)...(profile.targetJitter * 0.35))
+            TableTennisMatchSimulation.tableHeight + activeBallRadius,
+            targetZ
         )
         let velocity = autoReturnVelocity(from: servePosition, to: receiverTarget, style: "serve", profile: profile, shotError: nil)
-        return (servePosition, velocity)
+        return (servePosition, velocity, nil)
     }
 }
 #endif

@@ -87,6 +87,7 @@ extension TableTennisExperienceModel {
         netTouchedSinceHit = false
         currentHitIsServe = false
         rallyShotCount = 0
+        resetSimulatedGamePlayers(now: now)
         paused = false
         manualPause = false
         let resetDelay = randomFloat(1.05...1.35)

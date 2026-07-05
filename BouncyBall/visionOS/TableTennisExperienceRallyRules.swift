@@ -5,14 +5,14 @@ extension TableTennisExperienceModel {
     func maybeRestartAutoRally(now: TimeInterval) {
         guard !manualPause else { return }
 
-        if paddleMode == .handController && !autoRally {
+        if paddleMode.usesHandMatchFlow && !autoRally {
             guard let autoRestartAt else { return }
             guard now >= autoRestartAt else { return }
             self.autoRestartAt = nil
             resetBall()
-            rallyStatus = "Hand ready"
-            lastContact = "Hand ready"
-            logRally("hand_match_ready score=\(leftScore)-\(rightScore)")
+            rallyStatus = paddleMode == .phoneHeldController ? "Phone Held ready" : "Hand ready"
+            lastContact = rallyStatus
+            logRally("hand_match_ready mode=\(paddleMode.rawValue) score=\(leftScore)-\(rightScore)")
             return
         }
 
@@ -34,41 +34,27 @@ extension TableTennisExperienceModel {
     func updateHandMatchRally(events: TableTennisMatchSimulation.StepEvents, now: TimeInterval) {
         updateRallyLandings(from: events, now: now)
         guard autoRestartAt == nil else { return }
+        // the bot paddle tracks and swings every frame so its timing lines up with
+        // the injected arrival. a swing only becomes a hit once the ball has
+        // legally bounced on the bot side
+        let rightShot = updateSimulatedGamePlayer(.right, now: now)
         guard receiverReadySide == .right else { return }
 
-        let profile = botProficiency.profile
-        guard now - lastAutoHitTime > Double(randomFloat(profile.reactionDelay)) else { return }
-
-        let position = simulation.position
-        let velocity = simulation.velocity
-        let incomingToBot = velocity.x > 0.12
-        let nearBot = position.x > randomFloat(profile.hitDistanceX)
-        let playableHeight = position.y > TableTennisMatchSimulation.tableHeight + 0.025 &&
-            position.y < TableTennisMatchSimulation.tableHeight + randomFloat(profile.maxPlayableHeight)
-        let arriving = velocity.y < randomFloat(0.45...0.82)
-
-        guard incomingToBot && nearBot && playableHeight && arriving else { return }
-        applyAutoReturn(from: .right, now: now)
+        guard let plannedShot = rightShot else { return }
+        applyAutoReturn(from: .right, now: now, plannedShot: plannedShot)
     }
 
     func updateAutoRally(events: TableTennisMatchSimulation.StepEvents, now: TimeInterval) {
         updateRallyLandings(from: events, now: now)
         guard autoRestartAt == nil else { return }
-        let profile = botProficiency.profile
-        guard now - lastAutoHitTime > Double(randomFloat(profile.reactionDelay)) else { return }
-
-        let position = simulation.position
-        let velocity = simulation.velocity
-        let hitter = side(forX: position.x)
-        guard receiverReadySide == hitter else { return }
-        let incomingToHitter = hitter == .left ? velocity.x < -0.12 : velocity.x > 0.12
-        let isNearHitter = abs(position.x) > randomFloat(profile.hitDistanceX)
-        let isPlayableHeight = position.y > TableTennisMatchSimulation.tableHeight + 0.025 &&
-            position.y < TableTennisMatchSimulation.tableHeight + randomFloat(profile.maxPlayableHeight)
-        let isArriving = velocity.y < randomFloat(0.38...0.75)
-
-        guard incomingToHitter && isNearHitter && isPlayableHeight && isArriving else { return }
-        applyAutoReturn(from: hitter, now: now)
+        // both paddles track and swing every frame so their timing lines up with the
+        // planned arrival. a swing only becomes a hit once the ball has legally
+        // bounced on that side
+        let leftShot = updateSimulatedGamePlayer(.left, now: now)
+        let rightShot = updateSimulatedGamePlayer(.right, now: now)
+        guard let hitter = receiverReadySide else { return }
+        guard let plannedShot = hitter == .left ? leftShot : rightShot else { return }
+        applyAutoReturn(from: hitter, now: now, plannedShot: plannedShot)
     }
 
     func updateRallyLandings(from events: TableTennisMatchSimulation.StepEvents, now: TimeInterval) {

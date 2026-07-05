@@ -33,7 +33,7 @@ extension TableTennisExperienceModel {
         let denominator = end.x - start.x
         let t = abs(denominator) > 0.0001 ? max(0, min(-start.x / denominator, 1)) : 0
         let crossingY = start.y + (end.y - start.y) * t
-        let clearsNet = crossingY > TableTennisMatchSimulation.tableHeight + TableTennisMatchSimulation.netHeight + TableTennisMatchSimulation.ballRadius
+        let clearsNet = crossingY > TableTennisMatchSimulation.tableHeight + TableTennisMatchSimulation.netHeight + activeBallRadius
         crossedNetSinceHit = true
         clearedNetSinceHit = clearsNet
         logRally("crossed_net clear=\(clearsNet) y=\(crossingY) expected=\(expectedLandingSide?.label ?? "none") receiverReady=\(receiverReadySide?.label ?? "none")")
@@ -58,13 +58,13 @@ extension TableTennisExperienceModel {
     }
 
     func logRally(_ message: String) {
-        print("[AutoRally] \(message)")
         rallyLogger.info("\(message, privacy: .public)")
         appendHandTraceEvent(kind: "rally", status: rallyStatus, note: message)
     }
 
     func resetSimulation(position: SIMD3<Float>, velocity: SIMD3<Float>, angularVelocity: SIMD3<Float>, contactLabel: String, startsPaused: Bool = false) {
-        simulation.reset(position: position, velocity: velocity, angularVelocity: angularVelocity)
+        simulation.setBallRadius(activeBallRadius)
+        simulation.reset(position: position, velocity: scaledLaunchVelocity(velocity), angularVelocity: angularVelocity)
         trajectorySamples.removeAll()
         trajectoryFrameCounter = 0
         lastContact = contactLabel
@@ -74,13 +74,43 @@ extension TableTennisExperienceModel {
 
     func applyHit(direction: SIMD3<Float>, speed: Float, spin: SIMD3<Float>, contactLabel: String, showsPaddleProxy: Bool = true) {
         pointAnnouncement = nil
-        simulation.applyHandHit(direction: direction, speed: speed, spin: spin)
+        simulation.setBallRadius(activeBallRadius)
+        simulation.applyHandHit(direction: direction, speed: scaledHitSpeed(speed), spin: spin)
+        playPaddleHitAudio(speed: scaledHitSpeed(speed), now: Date().timeIntervalSinceReferenceDate)
         lastContact = contactLabel
         paused = false
         if showsPaddleProxy {
             showPaddleProxy(direction: direction)
         }
         syncScene(events: .init())
+    }
+
+    func applyBallDebugConfiguration() {
+        simulation.setBallRadius(activeBallRadius)
+        applyBallDebugVisuals()
+        updateProjectedTrajectoryMarkers()
+        publishBallDebugTelemetry()
+    }
+
+    func applyBallDebugVisuals() {
+        let scale = SIMD3<Float>(repeating: activeBallScale)
+        ballEntity?.scale = scale
+        clothBallColliderEntity?.scale = scale
+    }
+
+    func scaledHitSpeed(_ speed: Float) -> Float {
+        speed * hitSpeedScale
+    }
+
+    func scaledLaunchVelocity(_ velocity: SIMD3<Float>) -> SIMD3<Float> {
+        velocity * hitSpeedScale
+    }
+
+    func publishBallDebugTelemetry() {
+        ballDebugPosition = simulation.position
+        ballDebugVelocity = simulation.velocity
+        ballDebugAngularVelocity = simulation.angularVelocity
+        ballDebugSpeed = length(simulation.velocity)
     }
 
     func showPaddleProxy(direction: SIMD3<Float>) {
@@ -91,6 +121,7 @@ extension TableTennisExperienceModel {
         rightIdlePaddleEntity?.isEnabled = hitterSide != .right
         paddle.position = simulation.position - normal * 0.20 + SIMD3<Float>(0, 0.08, 0)
         paddle.look(at: simulation.position, from: paddle.position, relativeTo: rootEntity)
+        TableTennisPaddleFactory.setSolidPartsVisible(paddle, visible: true)
         paddle.isEnabled = true
         paddleVisibleTime = 0.95
     }
