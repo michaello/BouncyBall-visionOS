@@ -30,6 +30,7 @@ enum TableTennisControlTab: String, CaseIterable, Identifiable {
 enum TableTennisPaddleMode: String, CaseIterable, Identifiable {
     case autoRally = "Auto"
     case handController = "Hand"
+    case phoneHeldController = "Phone Held"
     case manualHit = "Manual"
     case phoneController = "Phone"
     case manipulate = "Manipulate"
@@ -40,10 +41,23 @@ enum TableTennisPaddleMode: String, CaseIterable, Identifiable {
         switch self {
         case .autoRally: "repeat"
         case .handController: "hand.raised.fill"
+        case .phoneHeldController: "iphone.gen3.radiowaves.left.and.right"
         case .manualHit: "hand.tap.fill"
         case .phoneController: "iphone.gen3"
         case .manipulate: "hand.draw.fill"
         }
+    }
+
+    var usesPhoneMotion: Bool {
+        self == .phoneController || self == .phoneHeldController
+    }
+
+    var usesMountedHandInput: Bool {
+        self == .handController || self == .phoneHeldController
+    }
+
+    var usesHandMatchFlow: Bool {
+        self == .handController || self == .phoneHeldController
     }
 }
 
@@ -52,5 +66,35 @@ enum TableTennisDropSurface: String, CaseIterable, Identifiable {
     case floor = "Floor"
 
     var id: String { rawValue }
+}
+
+enum TableTennisVisualQuality: String, CaseIterable, Identifiable {
+    case off = "Off"
+    case balanced = "Balanced"
+    case high = "High"
+    case diagnostic = "Diagnostic"
+
+    var id: String { rawValue }
+
+    var systemImage: String {
+        switch self {
+        case .off: "eye.slash"
+        case .balanced: "dial.medium"
+        case .high: "sparkles"
+        case .diagnostic: "wrench.and.screwdriver"
+        }
+    }
+
+    var enablesFallbackShadows: Bool {
+        self != .off
+    }
+
+    var enablesTrainingProjectionFallback: Bool {
+        self == .high || self == .diagnostic
+    }
+
+    var showsPaddleHitBox: Bool {
+        self == .diagnostic
+    }
 }
 #endif

@@ -22,7 +22,14 @@ extension TableTennisExperienceModel {
     func clearMountedHandPaddle(resetSelectedHand: Bool = false) {
         handPaddleMounted = false
         resetMountedHandTrackingState(resetSelectedHand: resetSelectedHand)
-        if paddleMode != .phoneController {
+        if paddleMode == .phoneHeldController {
+            phoneHeldReady = false
+            phoneHeldStatus = "Missing hand"
+            controllerWarning = "Hand tracking unavailable"
+        }
+        if paddleMode.usesMountedHandInput {
+            paddleVisibleTime = 0.45
+        } else if paddleMode != .phoneController {
             paddleProxyEntity?.isEnabled = false
             leftIdlePaddleEntity?.isEnabled = true
             rightIdlePaddleEntity?.isEnabled = true
@@ -35,12 +42,22 @@ extension TableTennisExperienceModel {
             activeMountedHandSelectedTime = nil
         }
         mountedHandNeutralPalmPosition = nil
+        tableTransformCalibration.neutralPalmTablePosition = nil
+        mountedHandRenderPositionFilter.reset()
+        mountedHandRenderOrientationFilter.reset()
         mountedHandPaddlePosition = nil
+        mountedHandPaddleFaceNormal = SIMD3<Float>(0, 0, -1)
         mountedHandPaddleVelocity = .zero
         mountedHandPaddleAngularSpeed = 0
+        mountedHandHitObbHalfExtents = .zero
         previousMountedHandPaddlePosition = nil
+        previousMountedHandPaddleOrientation = nil
+        lastMountedHandHitTestBallPosition = nil
         lastMountedHandPaddlePosition = nil
         lastMountedHandPaddleOrientation = nil
+        lastMountedHandWorldFaceNormal = nil
+        lastMountedHandTableFaceNormal = nil
+        lastMountedHandNormalContinuityDot = nil
         lastMountedHandPaddleTime = nil
         mountedHandHitArmedAt = .infinity
         mountedHandPoseCountSinceNeutral = 0

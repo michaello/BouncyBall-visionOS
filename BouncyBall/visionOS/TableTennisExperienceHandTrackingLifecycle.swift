@@ -15,7 +15,9 @@ extension TableTennisExperienceModel {
         handTrackingStatus = "Starting"
         handTrackingSourceLabel = "Real hand"
         appendHandTraceEvent(kind: "handTrackingStart", status: handTrackingStatus, note: nil)
-        setPaddleMode(.handController)
+        if paddleMode != .phoneHeldController {
+            setPaddleMode(.handController)
+        }
 
         guard HandTrackingProvider.isSupported else {
             handTrackingStatus = "Hand tracking unsupported"
@@ -108,7 +110,11 @@ extension TableTennisExperienceModel {
         handTraceReplayEnabled = true
         handTraceReplayStatus = "Loaded \(fileURL.lastPathComponent)"
         appendHandTraceEvent(kind: "traceReplayLoaded", status: handTraceReplayStatus, note: "\(result.frames.count) frames")
-        setPaddleMode(.handController)
+        if paddleMode == .phoneHeldController || ProcessInfo.processInfo.arguments.contains("--phone-held-proof") {
+            setPaddleMode(.phoneHeldController)
+        } else {
+            setPaddleMode(.handController)
+        }
         handTrackingSourceLabel = "Trace replay"
         handTrackingStatus = "\(result.frames.count) replay frames"
     }
@@ -122,7 +128,11 @@ extension TableTennisExperienceModel {
                 handTraceReplayStartTime = nil
                 handTraceReplayIndex = 0
                 appendHandTraceEvent(kind: "traceReplayEnabled", status: handTraceReplayStatus, note: "\(handTraceReplayFrames.count) frames")
-                setPaddleMode(.handController)
+                if paddleMode == .phoneHeldController || ProcessInfo.processInfo.arguments.contains("--phone-held-proof") {
+                    setPaddleMode(.phoneHeldController)
+                } else {
+                    setPaddleMode(.handController)
+                }
                 handTrackingSourceLabel = "Trace replay"
                 handTrackingStatus = "\(handTraceReplayFrames.count) replay frames"
             }

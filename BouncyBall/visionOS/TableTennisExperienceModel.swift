@@ -11,8 +11,21 @@ import simd
 @Observable
 final class TableTennisExperienceModel {
     private static let launchesAutoRally = ProcessInfo.processInfo.environment["BOUNCYBALL_AUTORALLY"] == "1"
+    static let launchesVisualProof = ProcessInfo.processInfo.arguments.contains("--visual-proof") ||
+        ProcessInfo.processInfo.environment["BOUNCYBALL_VISUAL_PROOF"] == "1"
+    static let launchesPhoneHeldProof = ProcessInfo.processInfo.arguments.contains("--phone-held-proof") ||
+        ProcessInfo.processInfo.environment["BOUNCYBALL_PHONE_HELD_PROOF"] == "1"
+    static let runsValidationSuite = ProcessInfo.processInfo.arguments.contains("--validation-suite") ||
+        ProcessInfo.processInfo.environment["BOUNCYBALL_VALIDATION_SUITE"] == "1"
+    static let recordsHandTrace = TableTennisExperienceModel.runsValidationSuite ||
+        TableTennisExperienceModel.launchesVisualProof ||
+        TableTennisExperienceModel.launchesPhoneHeldProof ||
+        ProcessInfo.processInfo.environment["BOUNCYBALL_RECORD_HAND_TRACE"] == "1"
+    static let autoOpensHandInputSpace = TableTennisExperienceModel.launchesVisualProof ||
+        TableTennisExperienceModel.launchesPhoneHeldProof ||
+        ProcessInfo.processInfo.environment["BOUNCYBALL_AUTO_OPEN_HAND_INPUT"] == "1"
 
-    var selectedTab: TableTennisControlTab = .match
+    var selectedTab: TableTennisControlTab = (TableTennisExperienceModel.launchesVisualProof || TableTennisExperienceModel.runsValidationSuite) ? .diagnostics : .match
     var paddleMode: TableTennisPaddleMode = TableTennisExperienceModel.launchesAutoRally ? .autoRally : .handController
     var botProficiency: BotProficiency = .intermediate
     var showDiagnostics = false
@@ -28,12 +41,57 @@ final class TableTennisExperienceModel {
         }
     }
     var paused = false
+    var rallyReplayActive = false
     var showTrajectory = true
+    var showProjectedTrajectory = true
+    var showBallDebugHUD = true
+    var ballRadiusScale: Float = 1.0 {
+        didSet {
+            let clamped = min(max(ballRadiusScale, 0.55), 1.85)
+            if clamped != ballRadiusScale {
+                ballRadiusScale = clamped
+                return
+            }
+            applyBallDebugConfiguration()
+        }
+    }
+    var hitSpeedScale: Float = 1.0 {
+        didSet {
+            hitSpeedScale = min(max(hitSpeedScale, 0.55), 1.55)
+        }
+    }
+    var ballDebugPosition = SIMD3<Float>.zero
+    var ballDebugVelocity = SIMD3<Float>.zero
+    var ballDebugAngularVelocity = SIMD3<Float>.zero
+    var ballDebugSpeed: Float = 0
+    var visualQuality: TableTennisVisualQuality = (TableTennisExperienceModel.launchesVisualProof || TableTennisExperienceModel.runsValidationSuite) ? .diagnostic : .balanced {
+        didSet {
+            guard visualQuality != oldValue else { return }
+            rebuildVisualOnlyEntities()
+        }
+    }
+    var visualFeatureStatus = "Visual features initializing"
+    var visualShadowStatus = "Fallback shadows pending"
+    var visualNativeShadowStatus = "Native soft shadows unavailable"
+    var visualAssetStatus = "Procedural table fallback"
+    var visualLightmapStatus = "Lightmaps unavailable"
+    var visualProjectionStatus = "Training projections disabled"
+    var visualPhysicalLightingStatus = "Physical space lighting unavailable"
+    var visualLodStatus = "Full procedural detail"
+    var visualThermalStatus = "Thermal state unknown"
+    var showProceduralTableVisual = false {
+        didSet {
+            applyTableVisualSelection()
+        }
+    }
     var handInputSpaceOpen = false
     var handTrackingStatus = "Off"
     var handTrackingSourceLabel = "Off"
     var handPaddleMounted = false
     var simulatedHandInputEnabled = false
+    // test seam: the simulated hand swings at every incoming ball so a full
+    // hand-match rally can run unattended in the simulator
+    var simulatedHandAutoRally = false
     var bounceCount = 0
     var contactCount = 0
     var lastContact = "None"
@@ -54,12 +112,31 @@ final class TableTennisExperienceModel {
     var lastControllerSampleAgeMilliseconds: Double?
     var controllerLatencyMilliseconds: Double?
     var lastControllerSequence: UInt64 = 0
+    var phoneHeldStatus = "Missing phone"
+    var phoneHeldReady = false
+    var phoneHeldSampleAgeMilliseconds: Double?
+    var phoneHeldSwingScore: Float = 0
+    var phoneHeldLastHitDistance: Float?
     var handTraceFileName = ""
     var handTraceSampleCount = 0
     var handTraceEventCount = 0
+    var handTraceRecordingEnabled = TableTennisExperienceModel.recordsHandTrace {
+        didSet {
+            handTraceReplayStatus = handTraceRecordingEnabled
+                ? "Writing \(handTraceStore.fileURL.lastPathComponent)"
+                : "Recording off"
+        }
+    }
     var handTraceReplayEnabled = false
     var handTraceReplayStatus = "Not loaded"
     var handTraceReplayFrameCount = 0
+    var guidedCaptureSessionId: String?
+    var guidedCapturePhase: GuidedCapturePhase = .idle
+    var guidedCaptureStepIndex = 0
+    var guidedCaptureStepStartedAt: TimeInterval?
+    var guidedCaptureLastResult = "Not analyzed"
+    var guidedCaptureRecordedStepCount = 0
+    var latestSnapshot: TableTennisSnapshot?
 
     let displayScale: Float = 0.35
     let displayOffset = SIMD3<Float>(0, -0.50, 0)
@@ -72,19 +149,74 @@ final class TableTennisExperienceModel {
     var paddleProxyEntity: Entity?
     var leftIdlePaddleEntity: Entity?
     var rightIdlePaddleEntity: Entity?
+    var scoreboardAttachmentAnchorEntity: Entity?
+    var pointAnnouncementAttachmentAnchorEntity: Entity?
+    var trainingCueAttachmentAnchorEntity: Entity?
     var immersiveHandRootEntity: Entity?
     var immersiveHandPaddleEntity: Entity?
     var handDebugJointEntities: [HandSkeleton.JointName: ModelEntity] = [:]
     var immersiveHandDebugJointEntities: [HandSkeleton.JointName: ModelEntity] = [:]
     var trajectoryMarkers: [ModelEntity] = []
     var trajectorySamples: [SIMD3<Float>] = []
+    var projectedTrajectoryMarkers: [ModelEntity] = []
     var updateSubscription: Cancellable?
     var trajectoryFrameCounter = 0
+    @ObservationIgnored var visualRootEntity: Entity?
+    @ObservationIgnored var visualLightingRootEntity: Entity?
+    @ObservationIgnored var visualShadowRootEntity: Entity?
+    @ObservationIgnored var visualTrainingProjectionRootEntity: Entity?
+    @ObservationIgnored var visualAmbientLightEntity: Entity?
+    @ObservationIgnored var authoredTableVisualRootEntity: Entity?
+    @ObservationIgnored var proceduralTableVisualRootEntity: Entity?
+    var authoredTableVisualLoaded = false
+    @ObservationIgnored var authoredTableLoadError: String?
+    var realityKit27VisualAPIsAvailable = false
+    @ObservationIgnored var nativeSoftShadowsActive = false
+    @ObservationIgnored var nativeProjectiveTrainingLightActive = false
+    @ObservationIgnored var nativePhysicalLightingActive = false
+    @ObservationIgnored var generatedAmbientLightActive = false
+    @ObservationIgnored var nativeLightmapAPIsAvailable = false
+    @ObservationIgnored var visualKeyLightEntity: Entity?
+    @ObservationIgnored var visualProjectorEntity: Entity?
+    @ObservationIgnored var ballContactShadowEntity: ModelEntity?
+    @ObservationIgnored var paddleContactShadowEntity: ModelEntity?
+    @ObservationIgnored var netImpactFlashEntity: ModelEntity?
+    @ObservationIgnored var visualStaticShadowEntities: [ModelEntity] = []
+    @ObservationIgnored var visualThermalObserver: NSObjectProtocol?
+    @ObservationIgnored var visualThermalQualityLimited = false
+    var spatialAudioStatus = "Audio initializing"
+    @ObservationIgnored var paddleHitAudioResource: AudioBufferResource?
+    @ObservationIgnored var tableBounceAudioResource: AudioBufferResource?
+    @ObservationIgnored var netHitAudioResource: AudioBufferResource?
+    @ObservationIgnored var lastContactAudioTimes: [String: TimeInterval] = [:]
+    var objectTrackingStatus = "Object tracking not started"
+    @ObservationIgnored var objectTrackingTask: Task<Void, Never>?
+    @ObservationIgnored var objectTrackingSession = ARKitSession()
+    @ObservationIgnored var trackedPaddleMetricTransform: simd_float4x4?
+    @ObservationIgnored var trackedPaddleRenderedTransform: simd_float4x4?
+    @ObservationIgnored var decorativeDetailEntities: [Entity] = []
+    @ObservationIgnored var lastAppliedVisualQuality: TableTennisVisualQuality?
+    @ObservationIgnored var lastAppliedThermalQualityLimited: Bool?
+    @ObservationIgnored var lastAppliedShowTrajectory: Bool?
+    @ObservationIgnored var lastAppliedTrajectoryMarkerCount = -1
+    @ObservationIgnored var lastAppliedShowProjectedTrajectory: Bool?
+    @ObservationIgnored var lastAppliedProjectedTrajectoryMarkerCount = -1
+    @ObservationIgnored var lastSimulationUiPublishTime: TimeInterval = 0
+    @ObservationIgnored var lastPublishedBounceCount = -1
+    @ObservationIgnored var lastPublishedContactCount = -1
+    @ObservationIgnored var ballShadowAlphaBucket = -1
+    @ObservationIgnored var paddleShadowAlphaBucket = -1
+    @ObservationIgnored var netFlashAlphaBucket = -1
+    var netImpactFlashRemaining: Float = 0
     var paddleVisibleTime: Float = 0
     var lastAutoHitTime: TimeInterval = 0
     let rallyLogger = Logger(
         subsystem: Bundle.main.bundleIdentifier ?? "com.MP.BouncyBall",
         category: "AutoRally"
+    )
+    let phoneLogger = Logger(
+        subsystem: Bundle.main.bundleIdentifier ?? "com.MP.BouncyBall",
+        category: "PhonePaddle"
     )
     @ObservationIgnored var handTrackingSession = ARKitSession()
     @ObservationIgnored var handTrackingProvider = HandTrackingProvider()
@@ -92,14 +224,25 @@ final class TableTennisExperienceModel {
     @ObservationIgnored var handTrackingSessionEventsTask: Task<Void, Never>?
     @ObservationIgnored var activeMountedHandChirality: HandAnchor.Chirality?
     @ObservationIgnored var activeMountedHandSelectedTime: TimeInterval?
+    @ObservationIgnored var tableTransformCalibration = TableTransformCalibration()
     @ObservationIgnored var mountedHandNeutralPalmPosition: SIMD3<Float>?
+    @ObservationIgnored var mountedHandRenderPositionFilter = OneEuroFilter3D(minimumCutoff: 2.4, beta: 0.32)
+    @ObservationIgnored var mountedHandRenderOrientationFilter = OneEuroQuaternionFilter(minimumCutoff: 2.0, beta: 0.18)
     var mountedHandPaddlePosition: SIMD3<Float>?
     var mountedHandPaddleOrientation = simd_quatf(angle: 0, axis: SIMD3<Float>(0, 1, 0))
+    // Table-space striking normal. Raw world-space continuity uses lastMountedHandWorldFaceNormal.
+    var mountedHandPaddleFaceNormal = SIMD3<Float>(0, 0, -1)
     var mountedHandPaddleVelocity = SIMD3<Float>.zero
     var mountedHandPaddleAngularSpeed: Float = 0
+    var mountedHandHitObbHalfExtents = SIMD3<Float>.zero
     var previousMountedHandPaddlePosition: SIMD3<Float>?
+    var previousMountedHandPaddleOrientation: simd_quatf?
+    var lastMountedHandHitTestBallPosition: SIMD3<Float>?
     var lastMountedHandPaddlePosition: SIMD3<Float>?
     var lastMountedHandPaddleOrientation: simd_quatf?
+    var lastMountedHandWorldFaceNormal: SIMD3<Float>?
+    var lastMountedHandTableFaceNormal: SIMD3<Float>?
+    var lastMountedHandNormalContinuityDot: Float?
     var lastMountedHandPaddleTime: TimeInterval?
     var lastMountedHandHitTime: TimeInterval = 0
     var lastHandPracticeRefillTime: TimeInterval = 0
@@ -111,6 +254,8 @@ final class TableTennisExperienceModel {
     var simulatedHandPhaseStart: TimeInterval?
     var simulatedHandSwingStart: TimeInterval?
     var autoRandom = SystemRandomNumberGenerator()
+    @ObservationIgnored var leftSimulatedPlayerAI = TableTennisSimulatedPlayerAIState()
+    @ObservationIgnored var rightSimulatedPlayerAI = TableTennisSimulatedPlayerAIState()
     var lastAutoHitter: RallySide?
     var expectedLandingSide: RallySide?
     var receiverReadySide: RallySide?
@@ -128,11 +273,17 @@ final class TableTennisExperienceModel {
     var neutralPhoneGravity: SIMD3<Float>?
     var phoneMotionRunning = false
     var lastPhoneHitTime: TimeInterval = 0
+    var lastPhoneHeldHitTime: TimeInterval = 0
     var nextLatencyProbeSequence: UInt64 = 1
     var pendingLatencyProbes: [UInt64: TimeInterval] = [:]
     var lastLatencyProbeTime: TimeInterval = 0
     var lastPhonePoseLogTime: TimeInterval = 0
+    var lastPhoneHeldPoseLogTime: TimeInterval = 0
     @ObservationIgnored let handTraceStore = VisionHandTraceStore()
+    @ObservationIgnored let rallyStore = TableTennisRallyRecordStore()
+    @ObservationIgnored var rallyReplayer: TableTennisRallyReplayer?
+    @ObservationIgnored var autoReplayChecked = false
+    @ObservationIgnored var autoReplayAt: TimeInterval?
     @ObservationIgnored var handTraceSequence: UInt64 = 0
     @ObservationIgnored var handTraceWrittenSampleCount = 0
     @ObservationIgnored var handTraceWrittenEventCount = 0
@@ -140,10 +291,41 @@ final class TableTennisExperienceModel {
     @ObservationIgnored var handTraceReplayFrames: [VisionHandTraceReplayFrame] = []
     @ObservationIgnored var handTraceReplayStartTime: TimeInterval?
     @ObservationIgnored var handTraceReplayIndex = 0
+    @ObservationIgnored var validationTask: Task<Void, Never>?
+    @ObservationIgnored var validationNaturalContactPending = false
+    @ObservationIgnored var validationNaturalContactObserved = false
+
+    var activeBallRadius: Float {
+        TableTennisMatchSimulation.ballRadius * ballRadiusScale
+    }
+
+    var activeBallScale: Float {
+        activeBallRadius / TableTennisMatchSimulation.ballRadius
+    }
 
     init() {
         handTraceFileName = handTraceStore.fileURL.lastPathComponent
-        handTraceReplayStatus = "Writing \(handTraceStore.fileURL.lastPathComponent)"
+        handTraceReplayStatus = handTraceRecordingEnabled
+            ? "Writing \(handTraceStore.fileURL.lastPathComponent)"
+            : "Recording off"
+        applySimulatorLaunchOverrides()
+    }
+
+    func applySimulatorLaunchOverrides() {
+        #if targetEnvironment(simulator)
+        if Self.launchesVisualProof || Self.runsValidationSuite {
+            visualQuality = .diagnostic
+            selectedTab = .diagnostics
+            showTrajectory = true
+        }
+        if Self.launchesPhoneHeldProof {
+            paddleMode = .phoneHeldController
+            selectedTab = .controller
+            phoneHeldReady = false
+            phoneHeldStatus = "Missing phone"
+            controllerWarning = "Phone disconnected"
+        }
+        #endif
     }
 
 }

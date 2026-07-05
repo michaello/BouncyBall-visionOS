@@ -3,7 +3,17 @@ import Foundation
 import simd
 
 extension TableTennisExperienceModel {
-    func logHandHitReject(reason: String, distance: Float, speed: Float, angularSpeed: Float, energy: Float, paddleStep: Float, now: TimeInterval) {
+    func logHandHitReject(
+        reason: String,
+        distance: Float,
+        speed: Float,
+        angularSpeed: Float,
+        energy: Float,
+        paddleStep: Float,
+        now: TimeInterval,
+        faceDot: Float? = nil,
+        approachDot: Float? = nil
+    ) {
         guard distance < 0.55 else { return }
         guard now - lastHandHitRejectLogTime > 0.35 else { return }
         lastHandHitRejectLogTime = now
@@ -11,12 +21,14 @@ extension TableTennisExperienceModel {
             kind: "handHitReject",
             status: reason,
             note: String(
-                format: "distance %.3f speed %.3f angular %.3f energy %.3f step %.4f ball %.3f %.3f %.3f paddle %.3f %.3f %.3f",
+                format: "distance %.3f speed %.3f angular %.3f energy %.3f step %.4f faceDot %.3f approachDot %.3f ball %.3f %.3f %.3f paddle %.3f %.3f %.3f",
                 distance,
                 speed,
                 angularSpeed,
                 energy,
                 paddleStep,
+                faceDot ?? -999,
+                approachDot ?? -999,
                 simulation.position.x,
                 simulation.position.y,
                 simulation.position.z,
