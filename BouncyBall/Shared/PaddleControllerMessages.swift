@@ -91,12 +91,17 @@ struct BouncyPaddleLatencyProbe: Codable, Equatable, Sendable {
     var isReply: Bool
 }
 
+struct BouncyPaddleHapticPulse: Codable, Equatable, Sendable {
+    var intensity: Float
+}
+
 enum BouncyPaddleMessage: Codable, Equatable, Sendable {
     case handshake(BouncyPaddleHandshake)
     case controllerState(BouncyPaddleControllerState)
     case motionSample(BouncyPaddleMotionSample)
     case controllerEvent(BouncyPaddleControllerEvent)
     case latencyProbe(BouncyPaddleLatencyProbe)
+    case hapticPulse(BouncyPaddleHapticPulse)
 }
 
 enum BouncyPaddleConnectionStatus: Equatable, Sendable {

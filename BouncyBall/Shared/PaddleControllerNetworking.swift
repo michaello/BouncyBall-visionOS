@@ -7,9 +7,53 @@ let paddleNetworkLogger = Logger(
     category: "PhonePaddleNetwork"
 )
 
+enum PaddleControllerDebugLog {
+    private static let queue = DispatchQueue(label: "BouncyPaddleDebugLog.File")
+    private static let maxBytes: UInt64 = 2_000_000
+
+    static var fileURL: URL? {
+        FileManager.default.urls(for: .documentDirectory, in: .userDomainMask)
+            .first?
+            .appendingPathComponent("BouncyPaddleNetwork.log")
+    }
+
+    static func append(_ message: String) {
+        print("[PhonePaddleNetwork] \(message)")
+        queue.async {
+            guard let fileURL else { return }
+            let timestamp = String(format: "%.3f", Date().timeIntervalSinceReferenceDate)
+            let line = "\(timestamp) \(message)\n"
+            let fileManager = FileManager.default
+            do {
+                try fileManager.createDirectory(
+                    at: fileURL.deletingLastPathComponent(),
+                    withIntermediateDirectories: true
+                )
+                if let size = try? fileManager
+                    .attributesOfItem(atPath: fileURL.path)[.size] as? NSNumber,
+                   size.uint64Value > maxBytes {
+                    try Data().write(to: fileURL, options: .atomic)
+                }
+                if !fileManager.fileExists(atPath: fileURL.path) {
+                    fileManager.createFile(atPath: fileURL.path, contents: nil)
+                }
+                let handle = try FileHandle(forWritingTo: fileURL)
+                try handle.seekToEnd()
+                handle.write(Data(line.utf8))
+                try handle.close()
+            } catch {
+                print("[PhonePaddleNetwork] file log failed \(error.localizedDescription)")
+            }
+        }
+    }
+}
+
 final class BouncyPaddlePeerConnection: @unchecked Sendable {
     private let connection: NWConnection
     private let queue: DispatchQueue
+    private var isReady = false
+    private var pendingSends = 0
+    private var droppedMotionSamples: UInt64 = 0
 
     var onMessage: ((BouncyPaddleMessage) -> Void)?
     var onStateChange: ((BouncyPaddleConnectionStatus) -> Void)?
@@ -22,10 +66,22 @@ final class BouncyPaddlePeerConnection: @unchecked Sendable {
     func start() {
         connection.stateUpdateHandler = { [weak self] state in
             guard let self else { return }
-            paddleNetworkLogger.info("peer state \(Self.status(from: state, endpoint: self.connection.endpoint).label, privacy: .public)")
-            print("[PhonePaddleNetwork] peer state \(Self.status(from: state, endpoint: self.connection.endpoint).label)")
+            let status = Self.status(from: state, endpoint: self.connection.endpoint)
+            if case .ready = state {
+                self.isReady = true
+            } else {
+                self.isReady = false
+            }
+            if case .failed = state {
+                self.pendingSends = 0
+            }
+            if case .cancelled = state {
+                self.pendingSends = 0
+            }
+            paddleNetworkLogger.info("peer state \(status.label, privacy: .public)")
+            PaddleControllerDebugLog.append("peer state \(status.label)")
             DispatchQueue.main.async {
-                self.onStateChange?(Self.status(from: state, endpoint: self.connection.endpoint))
+                self.onStateChange?(status)
             }
             if case .ready = state {
                 self.receiveNextMessage()
@@ -35,17 +91,36 @@ final class BouncyPaddlePeerConnection: @unchecked Sendable {
     }
 
     func send(_ message: BouncyPaddleMessage) {
+        guard isReady else {
+            if !Self.isMotionSample(message) {
+                PaddleControllerDebugLog.append("drop \(Self.messageName(message)) because peer is not ready")
+            }
+            return
+        }
+        if Self.isMotionSample(message), pendingSends > 8 {
+            droppedMotionSamples += 1
+            if droppedMotionSamples == 1 || droppedMotionSamples.isMultiple(of: 60) {
+                PaddleControllerDebugLog.append("drop motion sample backlog=\(pendingSends) totalDropped=\(droppedMotionSamples)")
+            }
+            return
+        }
+
         do {
             let data = try JSONEncoder().encode(message)
             var byteCount = UInt32(data.count).bigEndian
             let header = Data(bytes: &byteCount, count: MemoryLayout<UInt32>.size)
+            pendingSends += 1
             connection.send(content: header + data, contentContext: .defaultStream, isComplete: false, completion: .contentProcessed { [weak self] error in
+                guard let self else { return }
+                self.pendingSends = max(0, self.pendingSends - 1)
                 guard let error else { return }
+                PaddleControllerDebugLog.append("send \(Self.messageName(message)) failed \(error.localizedDescription)")
                 DispatchQueue.main.async {
-                    self?.onStateChange?(.failed(error.localizedDescription))
+                    self.onStateChange?(.failed(error.localizedDescription))
                 }
             })
         } catch {
+            PaddleControllerDebugLog.append("encode \(Self.messageName(message)) failed \(error.localizedDescription)")
             DispatchQueue.main.async { [weak self] in
                 self?.onStateChange?(.failed(error.localizedDescription))
             }
@@ -60,6 +135,7 @@ final class BouncyPaddlePeerConnection: @unchecked Sendable {
         receiveExactLength(MemoryLayout<UInt32>.size) { [weak self] header, error in
             guard let self else { return }
             if let error {
+                PaddleControllerDebugLog.append("receive header failed \(error.localizedDescription)")
                 DispatchQueue.main.async {
                     self.onStateChange?(.failed(error.localizedDescription))
                 }
@@ -67,6 +143,7 @@ final class BouncyPaddlePeerConnection: @unchecked Sendable {
             }
 
             guard let header, header.count == MemoryLayout<UInt32>.size else {
+                PaddleControllerDebugLog.append("receive header disconnected")
                 DispatchQueue.main.async {
                     self.onStateChange?(.disconnected)
                 }
@@ -77,6 +154,7 @@ final class BouncyPaddlePeerConnection: @unchecked Sendable {
                 (partial << 8) | UInt32(byte)
             }
             guard byteCount > 0, byteCount <= 128_000 else {
+                PaddleControllerDebugLog.append("receive invalid message length \(byteCount)")
                 DispatchQueue.main.async {
                     self.onStateChange?(.failed("Invalid message length"))
                 }
@@ -86,6 +164,7 @@ final class BouncyPaddlePeerConnection: @unchecked Sendable {
             self.receiveExactLength(Int(byteCount)) { [weak self] data, error in
                 guard let self else { return }
                 if let error {
+                    PaddleControllerDebugLog.append("receive body failed \(error.localizedDescription)")
                     DispatchQueue.main.async {
                         self.onStateChange?(.failed(error.localizedDescription))
                     }
@@ -93,6 +172,7 @@ final class BouncyPaddlePeerConnection: @unchecked Sendable {
                 }
 
                 guard let data, !data.isEmpty else {
+                    PaddleControllerDebugLog.append("receive body disconnected")
                     DispatchQueue.main.async {
                         self.onStateChange?(.disconnected)
                     }
@@ -104,6 +184,7 @@ final class BouncyPaddlePeerConnection: @unchecked Sendable {
                         let message = try JSONDecoder().decode(BouncyPaddleMessage.self, from: data)
                         self.onMessage?(message)
                     } catch {
+                        PaddleControllerDebugLog.append("decode message failed \(error.localizedDescription)")
                         self.onStateChange?(.failed(error.localizedDescription))
                     }
                 }
@@ -124,6 +205,30 @@ final class BouncyPaddlePeerConnection: @unchecked Sendable {
                 return
             }
             completion(data, nil)
+        }
+    }
+
+    private static func isMotionSample(_ message: BouncyPaddleMessage) -> Bool {
+        if case .motionSample = message {
+            return true
+        }
+        return false
+    }
+
+    private static func messageName(_ message: BouncyPaddleMessage) -> String {
+        switch message {
+        case .handshake:
+            "handshake"
+        case .controllerState:
+            "controllerState"
+        case .motionSample:
+            "motionSample"
+        case .controllerEvent(let event):
+            "controllerEvent.\(event.rawValue)"
+        case .latencyProbe:
+            "latencyProbe"
+        case .hapticPulse:
+            "hapticPulse"
         }
     }
 

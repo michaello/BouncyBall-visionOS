@@ -18,9 +18,14 @@ final class BouncyPaddleServer {
     }
 
     func start() {
+        if listener != nil {
+            PaddleControllerDebugLog.append("server start ignored because listener already exists ready=\(listenerIsReady)")
+            onStateChange?(listenerIsReady ? .listening : .idle)
+            return
+        }
         stop()
         paddleNetworkLogger.info("server starting \(self.serviceName, privacy: .public)")
-        print("[PhonePaddleNetwork] server starting \(serviceName)")
+        PaddleControllerDebugLog.append("server starting \(serviceName)")
 
         do {
             let listener = try NWListener(using: Self.makeParameters())
@@ -40,6 +45,7 @@ final class BouncyPaddleServer {
                 default:
                     break
                 }
+                PaddleControllerDebugLog.append("listener state \(Self.status(from: state).label)")
                 DispatchQueue.main.async {
                     self.onStateChange?(Self.status(from: state))
                 }
@@ -52,6 +58,9 @@ final class BouncyPaddleServer {
     }
 
     func stop() {
+        if listener != nil || peer != nil {
+            PaddleControllerDebugLog.append("server stopping")
+        }
         peer?.cancel()
         peer = nil
         listener?.cancel()
@@ -65,7 +74,7 @@ final class BouncyPaddleServer {
 
     private func accept(_ connection: NWConnection) {
         paddleNetworkLogger.info("server accepted peer \(connection.endpoint.debugDescription, privacy: .public)")
-        print("[PhonePaddleNetwork] server accepted peer \(connection.endpoint.debugDescription)")
+        PaddleControllerDebugLog.append("server accepted peer \(connection.endpoint.debugDescription)")
         peer?.cancel()
         let acceptedPeer = BouncyPaddlePeerConnection(connection: connection, queue: queue)
         acceptedPeer.onMessage = { [weak self] message in
@@ -81,7 +90,7 @@ final class BouncyPaddleServer {
                     self.peer = nil
                 }
                 if self.listenerIsReady {
-                    print("[PhonePaddleNetwork] peer dropped \(reason)")
+                    PaddleControllerDebugLog.append("peer dropped while listener ready \(reason)")
                     self.onStateChange?(.listening)
                 } else {
                     self.onWarning?(reason)
