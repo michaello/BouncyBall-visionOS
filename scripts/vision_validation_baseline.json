@@ -1,0 +1,15 @@
+{
+  "thresholds": {
+    "ballHeightMax": 3.0,
+    "ballSpeedMax": 12.0,
+    "maxRejectCount": 100000,
+    "minHandPoseCount": 10,
+    "rawToHitDistanceMax": 0.75,
+    "rawToRenderDistanceMax": 0.3,
+    "rawToRenderDistanceP95": 0.18,
+    "sampleIntervalMax": 0.5,
+    "sampleIntervalP95": 0.08,
+    "spinMax": 180.0
+  },
+  "version": 1
+}
