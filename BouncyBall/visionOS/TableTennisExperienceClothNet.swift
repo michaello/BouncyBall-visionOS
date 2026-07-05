@@ -4,20 +4,20 @@ import UIKit
 import simd
 
 extension TableTennisExperienceModel {
-    func buildTightNet(into root: Entity, fallbackMaterial: SimpleMaterial) {
+    func buildTightNet(into root: Entity) {
         #if compiler(>=6.4)
         if #available(visionOS 27.0, *) {
             do {
                 try buildClothNet(into: root)
                 return
             } catch {
-                buildStaticNet(into: root, material: fallbackMaterial)
+                buildStaticNet(into: root)
                 return
             }
         }
         #endif
 
-        buildStaticNet(into: root, material: fallbackMaterial)
+        buildStaticNet(into: root)
     }
 
     #if compiler(>=6.4)
@@ -54,8 +54,7 @@ extension TableTennisExperienceModel {
         let meshData = makeNetMesh(width: netWidth, height: netHeight, columns: columns, rows: rows)
         let clothMesh = try ClothMeshResource(positions: meshData.positions, triangleIndices: meshData.indices)
         let visualMesh = MeshResource(from: clothMesh)
-        var netMaterial = SimpleMaterial(color: UIColor(red: 0.02, green: 0.03, blue: 0.03, alpha: 0.72), roughness: 0.42, isMetallic: false)
-        netMaterial.faceCulling = .none
+        let netMaterial = TableTennisRealisticMaterials.netWeave
 
         let net = ModelEntity(mesh: visualMesh, materials: [netMaterial])
         net.name = "Tight Cloth Net"
