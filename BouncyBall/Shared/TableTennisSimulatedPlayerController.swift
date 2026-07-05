@@ -231,9 +231,14 @@ struct TableTennisSimulatedPlayerAIState {
         now: TimeInterval,
         configuration: TableTennisSimulatedPlayerConfiguration
     ) {
+        // a ball dying short of the paddle plane pulls the paddle in toward the
+        // net (up to 0.30), like a player stepping in for a drop shot
+        let backSign = configuration.backAwayFromNetSign
+        let stepInX = configuration.paddleX - backSign * 0.30
+        let stepBackX = configuration.paddleX + backSign * 0.12
         let intercept = InterceptPlan(
             position: SIMD3<Float>(
-                configuration.paddleX,
+                clampFloatShared(position.x, min(stepInX, stepBackX), max(stepInX, stepBackX)),
                 clampFloatShared(position.y + configuration.paddleCenterYOffset, configuration.minY, configuration.maxY),
                 clampFloatShared(position.z, configuration.minZ, configuration.maxZ)
             ),
