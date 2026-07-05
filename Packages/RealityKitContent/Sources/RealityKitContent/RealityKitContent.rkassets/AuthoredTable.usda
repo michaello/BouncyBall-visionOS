@@ -1,0 +1,327 @@
+#usda 1.0
+(
+    defaultPrim = "Root"
+    metersPerUnit = 1
+    upAxis = "Y"
+)
+
+def Xform "Root"
+{
+    def Scope "Looks"
+    {
+        def Material "TabletopMaterial"
+        {
+            token outputs:surface.connect = </Root/Looks/TabletopMaterial/PreviewSurface.outputs:surface>
+            def Shader "PreviewSurface"
+            {
+                uniform token info:id = "UsdPreviewSurface"
+                color3f inputs:diffuseColor = (0.055, 0.31, 0.24)
+                float inputs:roughness = 0.44
+                token outputs:surface
+            }
+        }
+
+        def Material "LineMaterial"
+        {
+            token outputs:surface.connect = </Root/Looks/LineMaterial/PreviewSurface.outputs:surface>
+            def Shader "PreviewSurface"
+            {
+                uniform token info:id = "UsdPreviewSurface"
+                color3f inputs:diffuseColor = (0.96, 0.96, 0.96)
+                float inputs:roughness = 0.18
+                token outputs:surface
+            }
+        }
+
+        def Material "EdgeMaterial"
+        {
+            token outputs:surface.connect = </Root/Looks/EdgeMaterial/PreviewSurface.outputs:surface>
+            def Shader "PreviewSurface"
+            {
+                uniform token info:id = "UsdPreviewSurface"
+                color3f inputs:diffuseColor = (0.018, 0.12, 0.095)
+                float inputs:roughness = 0.48
+                token outputs:surface
+            }
+        }
+
+        def Material "UndersideMaterial"
+        {
+            token outputs:surface.connect = </Root/Looks/UndersideMaterial/PreviewSurface.outputs:surface>
+            def Shader "PreviewSurface"
+            {
+                uniform token info:id = "UsdPreviewSurface"
+                color3f inputs:diffuseColor = (0.024, 0.10, 0.085)
+                float inputs:roughness = 0.62
+                token outputs:surface
+            }
+        }
+
+        def Material "LegMaterial"
+        {
+            token outputs:surface.connect = </Root/Looks/LegMaterial/PreviewSurface.outputs:surface>
+            def Shader "PreviewSurface"
+            {
+                uniform token info:id = "UsdPreviewSurface"
+                color3f inputs:diffuseColor = (0.28, 0.25, 0.21)
+                float inputs:roughness = 0.68
+                token outputs:surface
+            }
+        }
+
+        def Material "FootMaterial"
+        {
+            token outputs:surface.connect = </Root/Looks/FootMaterial/PreviewSurface.outputs:surface>
+            def Shader "PreviewSurface"
+            {
+                uniform token info:id = "UsdPreviewSurface"
+                color3f inputs:diffuseColor = (0.05, 0.05, 0.052)
+                float inputs:roughness = 0.52
+                token outputs:surface
+            }
+        }
+
+        def Material "NetMaterial"
+        {
+            token outputs:surface.connect = </Root/Looks/NetMaterial/PreviewSurface.outputs:surface>
+            def Shader "PreviewSurface"
+            {
+                uniform token info:id = "UsdPreviewSurface"
+                color3f inputs:diffuseColor = (0.012, 0.016, 0.018)
+                float inputs:opacity = 0.86
+                float inputs:roughness = 0.24
+                token outputs:surface
+            }
+        }
+    }
+
+    def Cube "TableTop" (
+        prepend apiSchemas = ["MaterialBindingAPI"]
+    )
+    {
+        rel material:binding = </Root/Looks/TabletopMaterial>
+        float3 xformOp:translate = (0, 0.7375, 0)
+        float3 xformOp:scale = (1.37, 0.0225, 0.7625)
+        uniform token[] xformOpOrder = ["xformOp:translate", "xformOp:scale"]
+    }
+
+    def Cube "CenterLine" (
+        prepend apiSchemas = ["MaterialBindingAPI"]
+    )
+    {
+        rel material:binding = </Root/Looks/LineMaterial>
+        float3 xformOp:translate = (0, 0.763, 0)
+        float3 xformOp:scale = (1.37, 0.003, 0.009)
+        uniform token[] xformOpOrder = ["xformOp:translate", "xformOp:scale"]
+    }
+
+    def Cube "NearEdgeLine" (
+        prepend apiSchemas = ["MaterialBindingAPI"]
+    )
+    {
+        rel material:binding = </Root/Looks/LineMaterial>
+        float3 xformOp:translate = (-1.358, 0.764, 0)
+        float3 xformOp:scale = (0.009, 0.003, 0.7625)
+        uniform token[] xformOpOrder = ["xformOp:translate", "xformOp:scale"]
+    }
+
+    def Cube "FarEdgeLine" (
+        prepend apiSchemas = ["MaterialBindingAPI"]
+    )
+    {
+        rel material:binding = </Root/Looks/LineMaterial>
+        float3 xformOp:translate = (1.358, 0.764, 0)
+        float3 xformOp:scale = (0.009, 0.003, 0.7625)
+        uniform token[] xformOpOrder = ["xformOp:translate", "xformOp:scale"]
+    }
+
+    def Cube "LeftSideLine" (
+        prepend apiSchemas = ["MaterialBindingAPI"]
+    )
+    {
+        rel material:binding = </Root/Looks/LineMaterial>
+        float3 xformOp:translate = (0, 0.764, -0.7505)
+        float3 xformOp:scale = (1.37, 0.003, 0.009)
+        uniform token[] xformOpOrder = ["xformOp:translate", "xformOp:scale"]
+    }
+
+    def Cube "RightSideLine" (
+        prepend apiSchemas = ["MaterialBindingAPI"]
+    )
+    {
+        rel material:binding = </Root/Looks/LineMaterial>
+        float3 xformOp:translate = (0, 0.764, 0.7505)
+        float3 xformOp:scale = (1.37, 0.003, 0.009)
+        uniform token[] xformOpOrder = ["xformOp:translate", "xformOp:scale"]
+    }
+
+    def Cube "LeftSideEdge" (
+        prepend apiSchemas = ["MaterialBindingAPI"]
+    )
+    {
+        rel material:binding = </Root/Looks/EdgeMaterial>
+        float3 xformOp:translate = (0, 0.701, -0.7765)
+        float3 xformOp:scale = (1.391, 0.017, 0.014)
+        uniform token[] xformOpOrder = ["xformOp:translate", "xformOp:scale"]
+    }
+
+    def Cube "RightSideEdge" (
+        prepend apiSchemas = ["MaterialBindingAPI"]
+    )
+    {
+        rel material:binding = </Root/Looks/EdgeMaterial>
+        float3 xformOp:translate = (0, 0.701, 0.7765)
+        float3 xformOp:scale = (1.391, 0.017, 0.014)
+        uniform token[] xformOpOrder = ["xformOp:translate", "xformOp:scale"]
+    }
+
+    def Cube "NearEndEdge" (
+        prepend apiSchemas = ["MaterialBindingAPI"]
+    )
+    {
+        rel material:binding = </Root/Looks/EdgeMaterial>
+        float3 xformOp:translate = (-1.384, 0.701, 0)
+        float3 xformOp:scale = (0.014, 0.017, 0.8115)
+        uniform token[] xformOpOrder = ["xformOp:translate", "xformOp:scale"]
+    }
+
+    def Cube "FarEndEdge" (
+        prepend apiSchemas = ["MaterialBindingAPI"]
+    )
+    {
+        rel material:binding = </Root/Looks/EdgeMaterial>
+        float3 xformOp:translate = (1.384, 0.701, 0)
+        float3 xformOp:scale = (0.014, 0.017, 0.8115)
+        uniform token[] xformOpOrder = ["xformOp:translate", "xformOp:scale"]
+    }
+
+    def Cube "UndersideSpine" (
+        prepend apiSchemas = ["MaterialBindingAPI"]
+    )
+    {
+        rel material:binding = </Root/Looks/UndersideMaterial>
+        float3 xformOp:translate = (0, 0.680, 0)
+        float3 xformOp:scale = (1.25, 0.012, 0.015)
+        uniform token[] xformOpOrder = ["xformOp:translate", "xformOp:scale"]
+    }
+
+    def Cube "NetBody" (
+        prepend apiSchemas = ["MaterialBindingAPI"]
+    )
+    {
+        rel material:binding = </Root/Looks/NetMaterial>
+        float3 xformOp:translate = (0, 0.83625, 0)
+        float3 xformOp:scale = (0.007, 0.07625, 0.8125)
+        uniform token[] xformOpOrder = ["xformOp:translate", "xformOp:scale"]
+    }
+
+    def Cube "NetTopTape" (
+        prepend apiSchemas = ["MaterialBindingAPI"]
+    )
+    {
+        rel material:binding = </Root/Looks/LineMaterial>
+        float3 xformOp:translate = (0, 0.9185, 0)
+        float3 xformOp:scale = (0.007, 0.010, 0.8125)
+        uniform token[] xformOpOrder = ["xformOp:translate", "xformOp:scale"]
+    }
+
+    def Cube "NetPostLeft" (
+        prepend apiSchemas = ["MaterialBindingAPI"]
+    )
+    {
+        rel material:binding = </Root/Looks/LineMaterial>
+        float3 xformOp:translate = (0, 0.86625, -0.8125)
+        float3 xformOp:scale = (0.0175, 0.10625, 0.0175)
+        uniform token[] xformOpOrder = ["xformOp:translate", "xformOp:scale"]
+    }
+
+    def Cube "NetPostRight" (
+        prepend apiSchemas = ["MaterialBindingAPI"]
+    )
+    {
+        rel material:binding = </Root/Looks/LineMaterial>
+        float3 xformOp:translate = (0, 0.86625, 0.8125)
+        float3 xformOp:scale = (0.0175, 0.10625, 0.0175)
+        uniform token[] xformOpOrder = ["xformOp:translate", "xformOp:scale"]
+    }
+
+    def Cube "LegNearLeft" (
+        prepend apiSchemas = ["MaterialBindingAPI"]
+    )
+    {
+        rel material:binding = </Root/Looks/LegMaterial>
+        float3 xformOp:translate = (-0.98, 0.38, -0.52)
+        float3 xformOp:scale = (0.026, 0.38, 0.026)
+        uniform token[] xformOpOrder = ["xformOp:translate", "xformOp:scale"]
+    }
+
+    def Cube "LegNearRight" (
+        prepend apiSchemas = ["MaterialBindingAPI"]
+    )
+    {
+        rel material:binding = </Root/Looks/LegMaterial>
+        float3 xformOp:translate = (-0.98, 0.38, 0.52)
+        float3 xformOp:scale = (0.026, 0.38, 0.026)
+        uniform token[] xformOpOrder = ["xformOp:translate", "xformOp:scale"]
+    }
+
+    def Cube "LegFarLeft" (
+        prepend apiSchemas = ["MaterialBindingAPI"]
+    )
+    {
+        rel material:binding = </Root/Looks/LegMaterial>
+        float3 xformOp:translate = (0.98, 0.38, -0.52)
+        float3 xformOp:scale = (0.026, 0.38, 0.026)
+        uniform token[] xformOpOrder = ["xformOp:translate", "xformOp:scale"]
+    }
+
+    def Cube "LegFarRight" (
+        prepend apiSchemas = ["MaterialBindingAPI"]
+    )
+    {
+        rel material:binding = </Root/Looks/LegMaterial>
+        float3 xformOp:translate = (0.98, 0.38, 0.52)
+        float3 xformOp:scale = (0.026, 0.38, 0.026)
+        uniform token[] xformOpOrder = ["xformOp:translate", "xformOp:scale"]
+    }
+
+    def Cube "FootNearLeft" (
+        prepend apiSchemas = ["MaterialBindingAPI"]
+    )
+    {
+        rel material:binding = </Root/Looks/FootMaterial>
+        float3 xformOp:translate = (-0.98, 0.011, -0.52)
+        float3 xformOp:scale = (0.070, 0.009, 0.0475)
+        uniform token[] xformOpOrder = ["xformOp:translate", "xformOp:scale"]
+    }
+
+    def Cube "FootNearRight" (
+        prepend apiSchemas = ["MaterialBindingAPI"]
+    )
+    {
+        rel material:binding = </Root/Looks/FootMaterial>
+        float3 xformOp:translate = (-0.98, 0.011, 0.52)
+        float3 xformOp:scale = (0.070, 0.009, 0.0475)
+        uniform token[] xformOpOrder = ["xformOp:translate", "xformOp:scale"]
+    }
+
+    def Cube "FootFarLeft" (
+        prepend apiSchemas = ["MaterialBindingAPI"]
+    )
+    {
+        rel material:binding = </Root/Looks/FootMaterial>
+        float3 xformOp:translate = (0.98, 0.011, -0.52)
+        float3 xformOp:scale = (0.070, 0.009, 0.0475)
+        uniform token[] xformOpOrder = ["xformOp:translate", "xformOp:scale"]
+    }
+
+    def Cube "FootFarRight" (
+        prepend apiSchemas = ["MaterialBindingAPI"]
+    )
+    {
+        rel material:binding = </Root/Looks/FootMaterial>
+        float3 xformOp:translate = (0.98, 0.011, 0.52)
+        float3 xformOp:scale = (0.070, 0.009, 0.0475)
+        uniform token[] xformOpOrder = ["xformOp:translate", "xformOp:scale"]
+    }
+}
