@@ -16,16 +16,11 @@ struct PhonePaddleControllerView: View {
             .background(Color(uiColor: .systemGroupedBackground))
             .navigationTitle("Bouncy Paddle")
             .task(startController)
-            .onDisappear(perform: shutdownController)
         }
     }
 
     private func startController() async {
         model.start()
-    }
-
-    private func shutdownController() {
-        model.shutdown()
     }
 }
 

@@ -5,16 +5,26 @@ extension PhonePaddleControllerModel {
     func startMotion() {
         guard motionManager.isDeviceMotionAvailable else {
             networkWarning = "Device motion is unavailable"
+            PaddleControllerDebugLog.append("motion unavailable")
+            return
+        }
+
+        if motionManager.isDeviceMotionActive {
+            isMotionRunning = true
+            PaddleControllerDebugLog.append("motion start ignored because updates are already active")
+            sendControllerState()
             return
         }
 
         motionManager.deviceMotionUpdateInterval = 1.0 / 100.0
         lastRateTimestamp = Date().timeIntervalSinceReferenceDate
         lastRateSequence = samplesSent
+        PaddleControllerDebugLog.append("motion starting interval=100Hz")
         motionManager.startDeviceMotionUpdates(using: .xArbitraryCorrectedZVertical, to: .main) { [weak self] motion, error in
             guard let self else { return }
             if let error {
                 self.networkWarning = error.localizedDescription
+                PaddleControllerDebugLog.append("motion update failed \(error.localizedDescription)")
                 return
             }
             guard let motion else { return }
@@ -24,7 +34,8 @@ extension PhonePaddleControllerModel {
         sendControllerState()
     }
 
-    func stopMotion() {
+    func stopMotion(source: String = "unknown") {
+        PaddleControllerDebugLog.append("motion stopping source=\(source)")
         motionManager.stopDeviceMotionUpdates()
         isMotionRunning = false
         sendControllerState()

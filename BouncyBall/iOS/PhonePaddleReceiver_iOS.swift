@@ -120,6 +120,8 @@ final class PhonePaddleReceiverModel {
                     isReply: true
                 )))
             }
+        case .hapticPulse:
+            break
         }
     }
 

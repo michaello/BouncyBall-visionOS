@@ -42,12 +42,13 @@ struct PhonePaddleMotionCard: View {
     var body: some View {
         VStack(spacing: 16) {
             paddleStateGlyph
-            Button(action: toggleMotion) {
-                Label(model.isMotionRunning ? "Stop Motion" : "Start Motion", systemImage: model.isMotionRunning ? "stop.fill" : "play.fill")
+            Button(action: startMotion) {
+                Label(model.isMotionRunning ? "Motion Active" : "Start Motion", systemImage: model.isMotionRunning ? "checkmark.circle.fill" : "play.fill")
                     .frame(maxWidth: .infinity)
             }
             .buttonStyle(.borderedProminent)
             .controlSize(.large)
+            .disabled(model.isMotionRunning)
         }
         .padding(16)
         .background(.background, in: RoundedRectangle(cornerRadius: 8))
@@ -64,12 +65,8 @@ struct PhonePaddleMotionCard: View {
         .aspectRatio(1.4, contentMode: .fit)
     }
 
-    private func toggleMotion() {
-        if model.isMotionRunning {
-            model.stopMotion()
-        } else {
-            model.startMotion()
-        }
+    private func startMotion() {
+        model.startMotion()
     }
 }
 

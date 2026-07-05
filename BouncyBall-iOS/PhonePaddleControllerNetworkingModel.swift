@@ -3,6 +3,7 @@ import UIKit
 
 extension PhonePaddleControllerModel {
     func sendHandshake() {
+        PaddleControllerDebugLog.append("phone send handshake")
         server.send(.handshake(.init(
             role: .phoneController,
             deviceName: deviceName,
@@ -33,14 +34,24 @@ extension PhonePaddleControllerModel {
     func handle(_ message: BouncyPaddleMessage) {
         switch message {
         case .handshake:
+            PaddleControllerDebugLog.append("phone received handshake")
             networkWarning = nil
         case .controllerEvent(let event):
+            PaddleControllerDebugLog.append("phone received command \(event.rawValue)")
             lastCommand = "\(event.rawValue.capitalized) applied"
         case .latencyProbe(let probe):
             handleLatencyProbe(probe)
+        case .hapticPulse(let pulse):
+            playHitHaptic(pulse)
         case .controllerState, .motionSample:
             break
         }
+    }
+
+    func playHitHaptic(_ pulse: BouncyPaddleHapticPulse) {
+        let intensity = CGFloat(max(0.2, min(1, pulse.intensity)))
+        hitHapticGenerator.impactOccurred(intensity: intensity)
+        hitHapticGenerator.prepare()
     }
 
     static func shortNetworkReason(_ reason: String) -> String {

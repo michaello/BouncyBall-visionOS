@@ -15,11 +15,13 @@ final class PhonePaddleControllerModel {
 
     let server: BouncyPaddleServer
     let motionManager = CMMotionManager()
+    let hitHapticGenerator = UIImpactFeedbackGenerator(style: .heavy)
     var lastRateTimestamp = Date().timeIntervalSinceReferenceDate
     var lastRateSequence: UInt64 = 0
     private var stateTimer: Timer?
     var nextLatencyProbeSequence: UInt64 = 1
     var pendingLatencyProbes: [UInt64: TimeInterval] = [:]
+    private var controllerStarted = false
 
     let deviceName: String
     let pairingID: String
@@ -32,6 +34,7 @@ final class PhonePaddleControllerModel {
         UIDevice.current.isBatteryMonitoringEnabled = true
 
         server.onStateChange = { [weak self] status in
+            PaddleControllerDebugLog.append("phone status \(status.label)")
             self?.status = status
             switch status {
             case .failed(let reason), .waiting(let reason):
@@ -42,6 +45,7 @@ final class PhonePaddleControllerModel {
                 break
             }
             if case .connected = status {
+                PaddleControllerDebugLog.append("phone connected - sending handshake and controller state")
                 self?.networkWarning = nil
                 self?.sendHandshake()
                 self?.sendControllerState()
@@ -57,15 +61,32 @@ final class PhonePaddleControllerModel {
     }
 
     func shutdown() {
+        PaddleControllerDebugLog.append("phone shutdown")
+        controllerStarted = false
         stateTimer?.invalidate()
         stateTimer = nil
         motionManager.stopDeviceMotionUpdates()
+        isMotionRunning = false
         server.stop()
     }
 
     func start() {
+        if controllerStarted {
+            PaddleControllerDebugLog.append("phone start ignored because controller is already running")
+            if !isMotionRunning {
+                startMotion()
+            }
+            scheduleStateTimer()
+            return
+        }
+        controllerStarted = true
+        PaddleControllerDebugLog.append("phone start pairing=\(pairingID)")
         server.start()
         startMotion()
+        scheduleStateTimer()
+    }
+
+    private func scheduleStateTimer() {
         stateTimer?.invalidate()
         stateTimer = Timer.scheduledTimer(withTimeInterval: 1, repeats: true) { [weak self] _ in
             DispatchQueue.main.async { [weak self] in
@@ -77,7 +98,9 @@ final class PhonePaddleControllerModel {
     }
 
     func stop() {
-        stopMotion()
+        PaddleControllerDebugLog.append("phone stop")
+        controllerStarted = false
+        stopMotion(source: "controller stop")
         server.stop()
         stateTimer?.invalidate()
         stateTimer = nil
@@ -104,11 +127,13 @@ final class PhonePaddleControllerModel {
         guard isConnected else {
             lastCommand = "\(label) not sent"
             networkWarning = "Simulator not connected"
+            PaddleControllerDebugLog.append("command \(event.rawValue) not sent because receiver is not connected")
             return
         }
 
         lastCommand = "\(label) sent"
         networkWarning = nil
+        PaddleControllerDebugLog.append("command \(event.rawValue) sent")
         if !isMotionRunning {
             startMotion()
         }
