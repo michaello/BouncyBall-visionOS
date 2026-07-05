@@ -5,3 +5,12 @@ references/
 __pycache__/
 *.pyc
 *.bak
+
+# Build and validation output
+build-cc/
+build-cc27/
+artifacts/
+.DS_Store
+
+# Session handoff scratch notes
+session-handoff-*.md
