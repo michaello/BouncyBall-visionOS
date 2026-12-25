@@ -101,6 +101,8 @@ def main():
     try:
         if item == 'builds':
             require(all(v['exit'] == 0 for v in builds().values()), 'build checks failed')
+        elif item == 'Q06':
+            tables()
         elif item == 'Q05':
             boundaries()
         elif item == 'Q04':
@@ -230,6 +232,49 @@ def controller(engine, source):
             files += sorted(map(str, Path('BouncyBall/Physics').glob('TableTennisPhysicsController*.swift')))
         require(not run(engine+'-compile', 'swiftc', '-O', *files, '-o', binary)['exit'], 'compile '+engine)
         require(not run(engine, binary, str(folder/'fixtures.json'), str(folder/(engine+'.json')))['exit'], engine)
+
+
+def tables():
+    from experiments import blender
+    import tempfile
+    import shutil
+    work = ROOT/'artifacts/revival/work'
+    exe = blender.tool(work)
+    license_text = (Path(exe).parents[1]/'Resources/text/copyright.txt').read_text()
+    require('GNU General Public License' in license_text,'Blender license')
+    save('blender.json',dict(version=blender.VERSION,sha256=blender.SHA,license=license_text[:1100]))
+    command = [exe,'--background','--factory-startup','--python-exit-code','1','--python']
+    script = ROOT/'scripts/blender/create_realistic_table_tennis_test.py'
+    asset = ROOT/'Packages/RealityKitContent/Sources/RealityKitContent/RealityKitContent.rkassets/AuthoredTable.usdc'
+    shutil.copyfile(asset,folder/'AuthoredTable.usdc')
+    control = folder/'T0'
+    key = digest(script.read_bytes()+asset.read_bytes()+blender.SHA.encode())
+    for existing in sorted(folder.parents[1].glob('*/Q06/frozen.json')):
+        frozen = json.loads(existing.read_text())
+        if frozen['key'] == key:
+            for file, sha in frozen['hashes'].items():
+                require(digest((existing.parent/'T0'/file).read_bytes())==sha,'altered T0')
+            shutil.copytree(existing.parent/'T0',control)
+            save('control-source.json',str(existing))
+            break
+    else:
+        require(not run('T0',*command,str(script),'--',str(control))['exit'],'T0 failed')
+    require((control/'table-wide.png').stat().st_size>10000,'missing T0')
+    save('frozen.json',dict(key=key, hashes={f.name:digest(f.read_bytes()) for f in control.iterdir() if f.is_file()}))
+    package = ROOT/'Packages/RealityKitContent'
+    require(not run('package','swift','test','--package-path',str(package))['exit'],'presentation test')
+    require('testTournamentMeshesHaveOneVisibleSurface' in (folder/'package.log').read_text(),'mesh test missing')
+    lib = str(package/'.build/debug')
+    with tempfile.TemporaryDirectory(dir=work) as directory:
+        binary = str(Path(directory)/'extract')
+        require(not run('extract-compile','swiftc','-parse-as-library','-I',lib,'-L',lib,
+            '-lTableTennisPresentation','-lRealityKitContent','scripts/experiments/Procedural.swift',
+            '-o',binary)['exit'],'procedural compile')
+        require(not run('extract',binary,str(folder/'procedural.json'))['exit'],'procedural mesh')
+    require(not run('render',*command,str(ROOT/'scripts/experiments/studio.py'),'--',str(folder),
+                    'T0','procedural','authored','folding','bridge')['exit'],'render')
+    require(not run('comparison',*command,str(ROOT/'scripts/experiments/visual.py'),'--',str(folder))['exit'],'compare')
+    require((folder/'metrics.json').stat().st_size>0,'missing scores')
 
 
 def boundaries():
