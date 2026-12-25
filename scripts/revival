@@ -101,6 +101,9 @@ def main():
     try:
         if item == 'builds':
             require(all(v['exit'] == 0 for v in builds().values()), 'build checks failed')
+        elif item == 'Q27':
+            from experiments import observations
+            observations.latency(folder,previous,save,unavailable)
         elif item == 'Q26':
             from experiments import observations
             observations.strokes(folder,previous,save,unavailable,run)

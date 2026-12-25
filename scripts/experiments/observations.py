@@ -158,3 +158,39 @@ def strokes(folder,previous,save,unavailable,run):
     if not bare['nativeErrorM'] or not bare['losses'] or any(bare['counts'].get(k,{}).get('n',0)<n for k,n in targets.items()):
         unavailable('Incomplete prediction, loss or bare-hand coverage','Partial counts and Q11/Q12 replays')
     save('metrics.json',dict(results=results,finding='Observed contact fractions and legal returns by condition. Missing grips excluded.'))
+
+
+def latency(folder,previous,save,unavailable):
+    from . import timing
+    inventory(folder)
+    data=timing.verify(json.loads((previous('Q13')/'trace.json').read_text()))
+    stages=data['results']['timingsMS']
+    save('internal.json',dict(clock=data['clock'],limits=data['limits'],stagesMS=stages))
+    print('Internal collision to schedule ms',stages['collisionToSchedule'])
+    def evaluate(events):
+        if len({r['id'] for r in events})!=len(events) or len(events)<30:
+            raise ValueError('need 30 distinct events')
+        result={}
+        for a,b in [('motion','visible'),('impact','audible')]:
+            values=[(r[b]-r[a])*1000 for r in events]
+            if min(values)<0:
+                raise ValueError('onset precedes stimulus')
+            result[b]=distribution(values)
+        return result
+    sample=[dict(id=i,motion=i,visible=i+.020,impact=i+.1,audible=i+.110) for i in range(30)]
+    if abs(evaluate(sample)['visible']['median']-20)>.001:
+        raise ValueError('incorrect units')
+    for bad in [sample[:-1],sample+[sample[0]],sample[:-1]+[dict(sample[-1],visible=1)]]:
+        try: evaluate(bad)
+        except ValueError: continue
+        raise ValueError('invalid timing accepted')
+    path=Path('artifacts/revival/inputs/latency.json')
+    if not path.exists():
+        unavailable('No synchronized external motion, display, impact and audio recording','Internal stage p50 and p95 only, 16 scheduled impacts. See internal.json.')
+    observed=json.loads(path.read_text())
+    if not all((path.parent/observed[k]).stat().st_size for k in ('video','audio')):
+        raise ValueError('missing recording')
+    if not (observed['date'] and observed['clockAlignment'] and 0<observed['resolutionMS']<1000):
+        raise ValueError('unmeasured alignment or resolution')
+    save('metrics.json',dict(results=evaluate(observed['events']),resolutionMS=observed['resolutionMS'],
+        alignment=observed['clockAlignment'],finding='External event intervals in ms, median and p95.'))
