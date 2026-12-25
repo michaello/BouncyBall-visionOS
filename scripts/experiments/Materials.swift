@@ -76,7 +76,9 @@ struct Materials {
         mapped.normal = .init(texture:.init(normals))
         var baked = mapped
         baked.ambientOcclusion = .init(texture:.init(occlusion))
-        #if LIGHTING
+        #if SIZE
+        try await SizeTrials.run(dest, capture, table, ball, paddle, top, baked)
+        #elseif LIGHTING
         try await Lighting.run(dir, dest, capture, light, ball, top, pbr, occlusion)
         #else
         var graph = try await ShaderGraphMaterial(named:"/Root/Laminate",from:URL(fileURLWithPath:CommandLine.arguments[2]))

@@ -101,6 +101,8 @@ def main():
     try:
         if item == 'builds':
             require(all(v['exit'] == 0 for v in builds().values()), 'build checks failed')
+        elif item == 'Q09':
+            studio_check('SIZE',['SizeTrials'],'sizes')
         elif item == 'Q08':
             studio_check('LIGHTING',['Lighting','Atlas'],'shadows')
         elif item == 'Q07':
@@ -247,6 +249,24 @@ def previous(item):
     raise ValueError('missing '+item)
 
 
+def reach_probe():
+    # Compile the app's actual calibration and mapping bodies without ARKit.
+    vision = ROOT/'BouncyBall/visionOS'
+    types = (vision/'TableTennisExperienceModelTypes.swift').read_text()
+    mapping = (vision/'TableTennisExperienceHandMapping.swift').read_text()
+    simulation = (vision/'TableTennisMatchSimulation.swift').read_text()
+    probe = folder/'MappingProbe.swift'
+    body = types[types.index('    struct TableTransformCalibration'):types.index('    struct OneEuroFilter3D')]
+    functions = mapping[mapping.index('    func mapMountedHandPointToTable'):mapping.index('    func mapMountedHandVectorToTable')]
+    functions += mapping[mapping.index('    func tablePointFromWorld'):mapping.index('    func tableVectorFromWorld')]
+    constants = simulation[simulation.index('    static let tableLength'):simulation.index('    enum ContactKind')]
+    probe.write_text('import simd\nenum TableTennisMatchSimulation {\n'+constants+'}\nstruct MappingProbe {\n'+body+"""
+    var tableTransformCalibration = TableTransformCalibration()
+    func clampFloat(_ input: Float, _ lo: Float, _ hi: Float) -> Float { min(hi,max(lo,input)) }
+"""+functions+'}\n')
+    return [str(probe)]+sorted(map(str,Path('BouncyBall/Physics').glob('TableTennisPhysicsController*.swift')))
+
+
 def studio_check(flag, sources, analyzer):
     import tempfile
     from experiments import blender
@@ -255,10 +275,11 @@ def studio_check(flag, sources, analyzer):
     work = ROOT/'artifacts/revival/work'
     source = ROOT/'scripts/experiments'
     files = ['Capture','StudioLight','Materials']+sources
+    extra = reach_probe() if flag=='SIZE' else []
     work.mkdir(parents=True,exist_ok=True)
     with tempfile.TemporaryDirectory(dir=work) as directory:
         binary = str(Path(directory)/'studio')
-        require(not run('compile','swiftc','-O','-D',flag,*[str(source/(n+'.swift')) for n in files],
+        require(not run('compile','swiftc','-O','-D',flag,*extra,*[str(source/(n+'.swift')) for n in files],
                         '-o',binary)['exit'],'compile '+flag)
         require(not run('studio',binary,str(inputs),str(folder))['exit'],'capture '+flag)
     require(not run('analysis',blender.tool(work),'--background','--factory-startup','--python-exit-code','1',
