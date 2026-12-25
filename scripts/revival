@@ -101,6 +101,15 @@ def main():
     try:
         if item == 'builds':
             require(all(v['exit'] == 0 for v in builds().values()), 'build checks failed')
+        elif item in ('matrix','Q19'):
+            from experiments import evidence
+            report=evidence.generate(folder,design())
+            if item=='Q19':
+                for package in ('BouncyBallCore','RealityKitContent'):
+                    result=run(package,'swift','test','--package-path','Packages/'+package)
+                    require(not result['exit'] and re.search(rb'(?:Executed|with) [1-9]\d* tests?',(folder/result['log']).read_bytes()),package)
+                require(all(not v['exit'] for v in builds().values()),'regression builds')
+            save('metrics.json',report)
         elif item == 'Q18':
             mobile_trials(True)
         elif item == 'Q17':
