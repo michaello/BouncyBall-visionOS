@@ -101,6 +101,8 @@ def main():
     try:
         if item == 'builds':
             require(all(v['exit'] == 0 for v in builds().values()), 'build checks failed')
+        elif item == 'Q11':
+            poses()
         elif item == 'Q10':
             studio_check('RENDERERS',['MetalScene','RendererTrials'],'renderers')
         elif item == 'Q09':
@@ -249,6 +251,45 @@ def previous(item):
             save('reference-'+item+'.json', dict(path=str(metrics),sha256=digest(metrics.read_bytes())))
             return file.parent
     raise ValueError('missing '+item)
+
+
+def poses():
+    import tempfile
+    from experiments import poses as replay
+    vision = ROOT/'BouncyBall/visionOS'
+    types = (vision/'TableTennisExperienceModelTypes.swift').read_text()
+    model = (vision/'TableTennisExperienceModel.swift').read_text()
+    hand = (vision/'TableTennisExperienceHandInput.swift').read_text()
+    filters = types[types.index('    struct OneEuroFilter3D'):types.index('    var tableStrikePaddleScale')]
+    fields = [line.split('@ObservationIgnored ')[-1] for line in model.splitlines()
+              if 'var mountedHandRender' in line and 'Filter = OneEuro' in line]
+    require(len(fields)==2 and '(rawTablePose, false)' in hand,'current streams changed')
+    stream = hand[hand.index('        var renderPosition = mountedHandRenderPositionFilter'):hand.index('        let renderPose = mountedHandPose(')]
+    probe = folder/'Current.swift'
+    probe.write_text("""import simd
+import Foundation
+func clampFloatStatic(_ x: Float,_ lo: Float,_ hi: Float) -> Float { max(lo,min(hi,x)) }
+func clampFloat(_ x: Float,_ lo: Float,_ hi: Float) -> Float { max(lo,min(hi,x)) }
+struct Pose {
+    var position: SIMD3<Float>
+    var orientation: simd_quatf
+}
+"""+filters+"struct CurrentFilter {\n"+'\n'.join(fields)+"""
+    mutating func apply(rawTablePose: Pose, timestamp: TimeInterval) -> Pose {
+"""+stream+"""
+        return Pose(position:renderPosition,orientation:renderOrientation)
+    }
+}
+""")
+    rows = replay.inputs(SEED)
+    save('poses.json',rows)
+    work = ROOT/'artifacts/revival/work'
+    work.mkdir(parents=True,exist_ok=True)
+    with tempfile.TemporaryDirectory(dir=work) as directory:
+        binary = str(Path(directory)/'tracking')
+        require(not run('compile','swiftc',str(probe),'scripts/experiments/Tracking.swift','-o',binary)['exit'],'compile filter')
+        require(not run('tracking',binary,str(folder/'poses.json'),str(folder/'filters.json'))['exit'],'filter')
+    save('metrics.json',replay.analyze(folder,rows))
 
 
 def reach_probe():
