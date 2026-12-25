@@ -5,7 +5,7 @@ struct TableTennisAppView: View {
     @Environment(\.scenePhase) private var scenePhase
     @Bindable var model: TableTennisExperienceModel
     @Bindable var court: RallyCourt
-    @State private var inspectorVisible = false
+    @State private var inspectorVisible = TableTennisExperienceModel.launchesVisualProof
     @Environment(\.openImmersiveSpace) private var enter
     @State private var failed = false
 

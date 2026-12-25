@@ -450,14 +450,28 @@ def vision_check():
     if not re.search('^visionOS .*SimRuntime.visionOS-',(folder/'runtimes.log').read_text(),re.M):
         unavailable('No installed visionOS simulator runtime',f'{len(ref["frames"])} Mac ticks matched both mobile captures. Signed generic SDK build.')
     print('Vision runtime found')
-    with simulators.installed(folder,Path(products['xrsimulator']['product']),'vision') as device:
-        device.replay(folder/'vision.json',SEED)
-        save('comparison.json',check(folder/'vision.json'))
+    import traceback
     from experiments import visionplay
-    observed=visionplay.capture(folder,Path(products['xrsimulator']['product']))
+    app=Path(products['xrsimulator']['product'])
+    errors=[]
+    try:
+        with simulators.installed(folder,app,'vision') as device:
+            device.replay(folder/'vision.json',SEED)
+            save('comparison.json',check(folder/'vision.json'))
+    except Exception:
+        errors.append(traceback.format_exc())
+    try:
+        observed=visionplay.capture(folder,app)
+        save('production.json',observed)
+    except Exception:
+        errors.append(traceback.format_exc())
+    save('errors.json',errors)
+    for error in errors:
+        print(error,flush=True)
     result=run('validation','scripts/run_vision_table_tennis_validation.sh','--repeat','2',
                '--out',str(folder/'validation'),'--xcode',str(Path(output('xcode-select','-p')).parents[1]))
     require(not result['exit'],'Vision validation failed')
+    require(not errors,'production or replay failed')
     attempts=list(folder.glob('validation/*/attempts/*/analysis.json'))
     require(len(attempts)==2,'missing repeat')
     for path in attempts:
