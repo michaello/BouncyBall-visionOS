@@ -101,6 +101,8 @@ def main():
     try:
         if item == 'builds':
             require(all(v['exit'] == 0 for v in builds().values()), 'build checks failed')
+        elif item == 'Q17':
+            mobile_trials()
         elif item == 'Q16':
             network_trials()
         elif item == 'Q15':
@@ -272,6 +274,28 @@ def match_binary(directory, name, extra):
         'BouncyBall/Shared/TableTennisRallyPlanner.swift','BouncyBall/Shared/LocalMatch.swift',
         *extra,'-o',binary)['exit'],'match compile')
     return binary
+
+
+def mobile_trials():
+    import tempfile
+    from experiments import mobile
+    work = ROOT/'artifacts/revival/work'
+    work.mkdir(parents=True,exist_ok=True)
+    with tempfile.TemporaryDirectory(dir=work) as directory:
+        files = ['BouncyBall/Shared/MatchProtocol.swift','BouncyBall/Shared/TouchStroke.swift']
+        inputs = match_binary(directory,'inputs',files+['scripts/experiments/Inputs.swift'])
+        require(not run('inputs',inputs,str(folder/'inputs.json'))['exit'],'input comparison')
+        physics = sorted(map(str,Path('BouncyBall/Physics').glob('TableTennisPhysicsController*.swift')))
+        host = str(Path(directory)/'room')
+        lib = str(ROOT/'Packages/BouncyBallCore/.build/debug')
+        require(not run('host-compile','swiftc','-I',lib,'-L',lib,'-lBouncyBallCore',*physics,
+            'BouncyBall/Shared/TableTennisRallyPlanner.swift','BouncyBall/Shared/LocalMatch.swift',
+            *files,'BouncyBall/Shared/MatchTransport.swift','BouncyBall/Shared/MatchRoom.swift',
+            'scripts/experiments/RoomHost.swift','-o',host)['exit'],'host compile')
+        products = builds()
+        require(not products['iphonesimulator']['exit'],'opponent build')
+        results = mobile.check(folder,Path(products['iphonesimulator']['product']),host)
+        save('metrics.json',dict(results=results,layout=mobile.compare(folder),inputs=json.loads((folder/'inputs.json').read_bytes())))
 
 
 def network_trials():
