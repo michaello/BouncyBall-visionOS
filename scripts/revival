@@ -101,6 +101,19 @@ def main():
     try:
         if item == 'builds':
             require(all(v['exit'] == 0 for v in builds().values()), 'build checks failed')
+        elif item == 'Q03':
+            from experiments import flight
+            for tool in ['ffmpeg','ffprobe']:
+                require('version 9.1 ' in output(tool, '-version').splitlines()[0], tool+' 9.1 required')
+            require(not run('ffmpeg-license','ffmpeg','-L')['exit'] and
+                    'General Public License' in (folder/'ffmpeg-license.log').read_text(), 'FFmpeg licence')
+            save('fixtures.json', flight.fixtures())
+            controller('swift', 'Controller')
+            summary, shots = flight.compare(folder)
+            save('flight.json', summary)
+            from experiments import calibration
+            save('metrics.json', dict(flight=summary, projection=calibration.verify(folder, shots),
+                 evidence='Synthetic. Fixed parameters, no fitting. No physical holdouts.'))
         elif item == 'Q02':
             impacts()
         elif item == 'Q01':

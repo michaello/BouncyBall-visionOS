@@ -34,6 +34,8 @@ struct ControllerRun {
             wallHalfExtent: 2, hasNet: shot.obstacle == "net", netHalfWidth: 0.915,
             tableHalfLength: 1.37, tableHalfWidth: 0.7625)
         config.wall = config.table
+        if shot.obstacle == "gravity" { config.dragFactor = 0 }
+        if ["gravity", "drag"].contains(shot.obstacle) { config.magnusFactor = 0 }
         var ball = Ball(configuration: config, position: shot.p, velocity: shot.v, angularVelocity: shot.w)
         let count = Int(ceil(shot.duration * Double(hz)))
         var samples = [Sample(t: 0, p: shot.p, v: shot.v, w: shot.w)]
