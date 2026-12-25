@@ -113,3 +113,48 @@ def visuals(folder,previous,save,unavailable,run):
     if len(results)!=2 or any(r['elapsedS']<1800 for r in results.values()):
         raise ValueError('missing sustained trial')
     save('metrics.json',dict(results=results,finding='Sustained timings by renderer. See failures by target.'))
+
+
+def strokes(folder,previous,save,unavailable,run):
+    inventory(folder)
+    connected=devices(folder,run,['realityDevice'])
+    grips=['bare','passive','phone','controller','paddle']
+    targets=dict(forehand=50,backhand=50,block=30,smash=30,miss=50)
+    sources=Path('artifacts/revival/inputs/strokes')
+    results={}
+    for grip in grips:
+        source=sources/(grip+'.jsonl')
+        if not source.exists():
+            results[grip]={'observed':0,'status':'no labelled recording'}
+            continue
+        rows=[json.loads(line) for line in source.read_text().splitlines()]
+        counts={}
+        for label,n in targets.items():
+            group=[r for r in rows if r['label']==label and r['labelSource']=='independent' and r['physical']]
+            if not group:
+                continue
+            total=len(group)
+            contacts=sum(int(r['contact']) for r in group)
+            fraction=contacts/total
+            z=1.96
+            center=(fraction+z*z/(2*total))/(1+z*z/total)
+            half=z*math.sqrt(fraction*(1-fraction)/total+z*z/(4*total**2))/(1+z*z/total)
+            counts[label]=dict(n=total,minimum=n,contacts=contacts,legal=sum(r['legal'] for r in group),
+                wilson95=[center-half,center+half],targetMet=fraction<=.02 if label=='miss' else fraction>=(.9 if label=='smash' else .95))
+        predictions=[math.dist(r['predictedM'],r['laterM']) for r in rows if r.get('native')=='ARKit' and r.get('targetTime')==r.get('laterTime') and r.get('targetTime') is not None]
+        results[grip]=dict(observed=len(rows),counts=counts,nativeErrorM=distribution(predictions) if predictions else None,
+            losses=sum(bool(r['lost']) for r in rows),stale=sum(r['lost'] and r['contact'] for r in rows))
+    save('conditions.json',dict(results=results,targets=targets,connected=bool(connected)))
+    for q in ('Q11','Q12'):
+        if run('replay-'+q,'scripts/revival','check',q)['exit']:
+            raise ValueError('failed '+q)
+    poses=json.loads((previous('Q11')/'metrics.json').read_text())
+    frame=json.loads((previous('Q12')/'metrics.json').read_text())
+    save('fallback.json',dict(origin=poses['origin'],native=poses['nativeSamples'],controls=poses['controls'],
+        contacts=frame['contacts'],legal=frame['legalReturns'],trials=frame['trials'],duplicates=frame['duplicates']))
+    bare=results['bare']
+    if not bare['observed']:
+        unavailable('No independently labelled headset strokes or native predictions','Replayed Q11 and Q12. Five grip conditions recorded separately as unavailable.')
+    if not bare['nativeErrorM'] or not bare['losses'] or any(bare['counts'].get(k,{}).get('n',0)<n for k,n in targets.items()):
+        unavailable('Incomplete prediction, loss or bare-hand coverage','Partial counts and Q11/Q12 replays')
+    save('metrics.json',dict(results=results,finding='Observed contact fractions and legal returns by condition. Missing grips excluded.'))
