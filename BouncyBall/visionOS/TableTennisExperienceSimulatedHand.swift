@@ -15,6 +15,12 @@ extension TableTennisExperienceModel {
 
     func updateSimulatedHandPaddle(now: TimeInterval) {
         guard simulatedHandInputEnabled else { return }
+        // Changing controller modes clears the mount while the simulator stream
+        // stays enabled. Reacquire on the first returning pose with normal arming.
+        if paddleMode.usesMountedHandInput && mountedHandHitArmedAt == .infinity {
+            mountedHandHitArmedAt = now + 0.70
+            mountedHandPoseCountSinceNeutral = 0
+        }
         if simulatedHandPhaseStart == nil {
             simulatedHandPhaseStart = now
         }

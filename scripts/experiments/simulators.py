@@ -16,7 +16,7 @@ import uuid
 PREFERENCES = {
     'iphone': ('iOS', 'iPhone', 'iPhone 17', 'iphonesimulator', 1),
     'ipad': ('iOS', 'iPad', 'iPad Pro 11-inch (M5)', 'iphonesimulator', 2),
-    'vision': ('visionOS', 'Apple Vision Pro', 'Apple Vision Pro', 'xrsimulator', 7),
+    'vision': ('(?:xrOS|visionOS)', 'Apple Vision Pro', 'Apple Vision Pro', 'xrsimulator', 7),
 }
 
 

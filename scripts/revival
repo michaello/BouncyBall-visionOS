@@ -447,7 +447,7 @@ def vision_check():
     fallback=dict(ticks=len(ref['frames']),replays={q:check(base/(q+'.json')) for q in ('mac','iphone','ipad')},
                   screens=mobile.compare(previous('Q18')),sdk=products['xrsimulator'])
     save('fallback.json',fallback)
-    if not re.search('^visionOS .*SimRuntime.visionOS-',(folder/'runtimes.log').read_text(),re.M):
+    if not re.search('^visionOS .*SimRuntime[.](?:xrOS|visionOS)-',(folder/'runtimes.log').read_text(),re.M):
         unavailable('No installed visionOS simulator runtime',f'{len(ref["frames"])} Mac ticks matched both mobile captures. Signed generic SDK build.')
     print('Vision runtime found')
     import traceback
@@ -468,8 +468,20 @@ def vision_check():
     save('errors.json',errors)
     for error in errors:
         print(error,flush=True)
-    result=run('validation','scripts/run_vision_table_tennis_validation.sh','--repeat','2',
-               '--out',str(folder/'validation'),'--xcode',str(Path(output('xcode-select','-p')).parents[1]))
+    # The standalone validation command leaves its simulator booted. Restore
+    # only a device this check found shut down and then used for validation.
+    before=json.loads(output('xcrun','simctl','list','devices','available','-j'))['devices']
+    idle={d['udid'] for entries in before.values() for d in entries if d['state']=='Shutdown'}
+    try:
+        result=run('validation','scripts/run_vision_table_tennis_validation.sh','--repeat','2',
+                   '--out',str(folder/'validation'),'--xcode',str(Path(output('xcode-select','-p')).parents[1]))
+    finally:
+        selected={json.loads(path.read_text())['simulatorUdid']
+                  for path in folder.glob('validation/*/attempts/*/raw/selected-simulator.json')}
+        after=json.loads(output('xcrun','simctl','list','devices','available','-j'))['devices']
+        booted={d['udid'] for entries in after.values() for d in entries if d['state']=='Booted'}
+        for uid in idle & selected & booted:
+            require(not run('shutdown-'+uid,'xcrun','simctl','shutdown',uid)['exit'],'simulator shutdown')
     require(not result['exit'],'Vision validation failed')
     require(not errors,'production or replay failed')
     attempts=list(folder.glob('validation/*/attempts/*/analysis.json'))

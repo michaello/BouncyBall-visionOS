@@ -4,6 +4,15 @@ import time
 from .simulators import installed,digest
 
 
+def court_pixels(image):
+    # Default Vision simulator camera. Require the playing surface in front
+    # of the player, excluding the sky, room paintings and toolbar.
+    w,h=image.size
+    region=image.crop((int(.395*w),int(.61*h),int(.605*w),int(.667*h))).convert('RGB')
+    colors=region.getcolors(region.width*region.height)
+    return sum(n for n,(r,g,b) in colors if (b>r+18 and b>g+6 and b>70) or (g>r+5 and g>b+2 and 30<r<140))
+
+
 def capture(folder,app):
     from PIL import Image,ImageStat
     report={}
@@ -18,20 +27,28 @@ def capture(folder,app):
                 child={'BOUNCYBALL_RECORD_HAND_TRACE':1,'NSUnbufferedIO':'YES','REVIVAL_TABLE':asset})
             device.pid=int(result.split(':')[-1])
             device.verify_running()
-            time.sleep(6)
+            deadline=time.monotonic()+45
+            while not (log.exists() and 'Loaded '+asset in log.read_text()):
+                if time.monotonic()>deadline:
+                    raise TimeoutError('table load '+asset)
+                time.sleep(.2)
+                device.verify_running()
+            time.sleep(8)
             path=Path('/tmp')/('court-'+datetime.now().strftime('%y-%m-%d-%H-%M-%S')+'.png')
             device.simctl('io',device.udid,'screenshot',path)
             time.sleep(10)
             device.verify_running()
             logs=''.join(p.read_bytes()[start.get(p,0):].decode(errors='replace') for p in traces.glob('*.jsonl'))
             (folder/(asset+'-play.log')).write_text(logs)
-            image=Image.open(path).convert('L')
-            if ImageStat.Stat(image).stddev[0]<5 or min(image.size)<400:
+            original=Image.open(path)
+            pixels=court_pixels(original)
+            image=original.convert('L')
+            if pixels<0.002*image.width*image.height or ImageStat.Stat(image).stddev[0]<5 or min(image.size)<400:
                 raise ValueError('blank production capture')
             if 'Loaded '+asset not in log.read_text() or 'hand_hit speed=' not in logs:
                 missing.append(asset)
             report[asset]=dict(path=str(path),sha256=digest(path),size=image.size,bytes=path.stat().st_size,
-                               hits=logs.count('hand_hit speed='))
+                               courtPixels=pixels,hits=logs.count('hand_hit speed='))
             print(asset,report[asset],flush=True)
     if missing:
         raise ValueError('missing production table or simulated hand contact '+str(missing))
