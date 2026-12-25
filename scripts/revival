@@ -101,6 +101,8 @@ def main():
     try:
         if item == 'builds':
             require(all(v['exit'] == 0 for v in builds().values()), 'build checks failed')
+        elif item == 'Q23':
+            vision_check()
         elif item == 'Q22':
             from experiments import photo
             save('metrics.json',photo.check(folder,previous,run))
@@ -386,6 +388,47 @@ def peer_trials():
         binary = match_binary(directory,'peers',['BouncyBall/Shared/MatchTransport.swift',
             'BouncyBall/Shared/MatchProtocol.swift','scripts/experiments/Peers.swift'])
         save('metrics.json',peers.execute(folder,binary))
+
+
+def unavailable(message,fallback):
+    save('block.json',dict(reason='access',output=message,fallback=fallback))
+    print(message,flush=True)
+    raise SystemExit(2)
+
+
+def vision_check():
+    import tempfile
+    from experiments import replays,simulators,mobile
+    base=previous('Q14')
+    products=builds()
+    require(not products['xrsimulator']['exit'],'Vision SDK build')
+    with tempfile.TemporaryDirectory(dir=ROOT/'artifacts/revival/work') as directory:
+        tool=match_binary(directory,'replay',['BouncyBall/Shared/MatchFixture.swift','scripts/experiments/Replay.swift'])
+        require(not run('mac',tool,str(SEED),str(folder/'mac.json'))['exit'],'Mac replay')
+    ref=json.loads((folder/'mac.json').read_text())
+    def check(path):
+        delta=replays.compare(ref,json.loads(path.read_text()))
+        require(delta['inputsEqual'] and delta['firstDivergence'] is None,'replay mismatch '+str(path))
+        return delta
+    fallback=dict(ticks=len(ref['frames']),replays={q:check(base/(q+'.json')) for q in ('mac','iphone','ipad')},
+                  screens=mobile.compare(previous('Q18')),sdk=products['xrsimulator'])
+    save('fallback.json',fallback)
+    if not re.search('^visionOS .*SimRuntime.visionOS-',(folder/'runtimes.log').read_text(),re.M):
+        unavailable('No installed visionOS simulator runtime',f'{len(ref["frames"])} Mac ticks matched both mobile captures. Signed generic SDK build.')
+    print('Vision runtime found')
+    with simulators.installed(folder,Path(products['xrsimulator']['product']),'vision') as device:
+        device.replay(folder/'vision.json',SEED)
+        save('comparison.json',check(folder/'vision.json'))
+    from experiments import visionplay
+    observed=visionplay.capture(folder,Path(products['xrsimulator']['product']))
+    result=run('validation','scripts/run_vision_table_tennis_validation.sh','--repeat','2',
+               '--out',str(folder/'validation'),'--xcode',str(Path(output('xcode-select','-p')).parents[1]))
+    require(not result['exit'],'Vision validation failed')
+    attempts=list(folder.glob('validation/*/attempts/*/analysis.json'))
+    require(len(attempts)==2,'missing repeat')
+    for path in attempts:
+        require(json.loads((path.parent/'run.json').read_text())['result']=='passed','failed attempt')
+    save('metrics.json',dict(finding='Two Vision simulator validations and deterministic replay',production=observed))
 
 
 def replay_trials():

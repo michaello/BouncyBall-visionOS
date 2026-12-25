@@ -93,7 +93,13 @@ extension TableTennisExperienceModel {
 
     func loadAuthoredTableVisualEntity() -> Entity? {
         do {
+            #if DEBUG && targetEnvironment(simulator)
+            let name = ProcessInfo.processInfo.environment["REVIVAL_TABLE"] == "FoldingTable" ? "FoldingTable" : "AuthoredTable"
+            let table = try Entity.load(named: name, in: realityKitContentBundle)
+            print("Loaded " + name)
+            #else
             let table = try Entity.load(named: "AuthoredTable", in: realityKitContentBundle)
+            #endif
             table.name = "Authored Table Asset"
             table.position = .zero
             table.orientation = simd_quatf(angle: 0, axis: SIMD3<Float>(0, 1, 0))
