@@ -20,6 +20,17 @@ int main() {
     tune.engineDefaults=false;
     tune.contactHertz=120;
     tune.allowSleep=false;
+#ifdef JOLT_TEST
+    for(float r:{.008f,.01f,.02f}) {
+        auto world=makeWorld(tune);
+        Mat mat;
+        int body=world->sphere(Motion::Dynamic,r,{0,0,0},mat);
+        float mass=world->mass(body);
+        float impulse=.4f*mass*r*10;
+        world->impulse(body,{0,impulse,0},{r,0,0});
+        cerr << "spin " << r << ' ' << world->get(body).w.z << '\n';
+    }
+#endif
     int n=0;
     cout << setprecision(10) << "[";
     while (cin >> id >> obstacle >> p.x >> p.y >> p.z >> v.x >> v.y >> v.z

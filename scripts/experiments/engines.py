@@ -29,12 +29,12 @@ def bench(folder,ref,run,name='box3d',repo='erincatto/box3d',pin='804557eb957ae7
         engine.mkdir()
         subprocess.run(['tar','-xzf',tar,'--strip-components=1','-C',engine],check=True)
         licence=(engine/'LICENSE').read_text()
-        if 'MIT License' not in licence or 'Permission is hereby granted' not in licence:
+        if 'THE SOFTWARE IS PROVIDED' not in licence or 'Permission is hereby granted' not in licence:
             raise ValueError('unexpected licence')
         (folder/(name+'-LICENSE')).write_text(licence)
         hashes={}
         with zipfile.ZipFile(Path.home()/'stuff/visionos-game-research.zip') as archive:
-            for f in ('phys.h','backend_box3d.cpp'):
+            for f in ('phys.h','backend_box3d.cpp' if name=='box3d' else 'backend_jolt.cpp'):
                 raw=archive.read('research/starter/core/'+f)
                 hashes[f]=hashlib.sha256(raw).hexdigest()
                 (src/f).write_bytes(raw.replace(b'-9.81f',b'-9.8f'))
@@ -48,6 +48,20 @@ set(BOX3D_VALIDATE OFF CACHE BOOL "")
 add_subdirectory(engine)
 add_executable(testball Bench.cpp backend_box3d.cpp)
 target_link_libraries(testball PRIVATE box3d)
+""")
+        if name.startswith('jolt'):
+            (src/'CMakeLists.txt').write_text("""cmake_minimum_required(VERSION 3.22)
+project(RallyBench C CXX)
+set(CMAKE_CXX_STANDARD 17)
+foreach(key INTERPROCEDURAL_OPTIMIZATION ENABLE_ALL_WARNINGS DEBUG_RENDERER_IN_DEBUG_AND_RELEASE PROFILER_IN_DEBUG_AND_RELEASE GENERATE_DEBUG_SYMBOLS)
+  set(${key} OFF CACHE BOOL "")
+endforeach()
+set(CPP_EXCEPTIONS_ENABLED ON CACHE BOOL "")
+set(CPP_RTTI_ENABLED ON CACHE BOOL "")
+add_subdirectory(engine/Build)
+add_executable(testball Bench.cpp backend_jolt.cpp)
+target_compile_definitions(testball PRIVATE JOLT_TEST)
+target_link_libraries(testball PRIVATE Jolt)
 """)
         build=src/'out'
         for step,cmd in [('configure',['cmake','-S',str(src),'-B',str(build),'-DCMAKE_BUILD_TYPE=Release']),
@@ -64,4 +78,10 @@ target_link_libraries(testball PRIVATE box3d)
             medianCPUus=statistics.median(r['cpuPerSampleUs'] for r in rows),
             limits='SI m kg s rad, gravity 9.8, 2.7 g solid sphere, 240 Hz CCD, tuned margins. No air forces, hollow inertia, deformable net or rubber. CPU includes readback. Q02 impulse criterion and 220 to 240 mm apex.',
             licence='MIT')
+        if name.startswith('jolt'):
+            spins={round(float(r)*2000):float(w) for label,r,w in (line.split() for line in raw.stderr.splitlines() if line.startswith('spin '))}
+            if set(spins)!={16,20,40}:
+                raise ValueError('missing torque trial')
+            metrics.update(radSByDiameterMM=spins,expectedRadS=10,toleranceRadS=.1)
+            print(name,spins)
         return metrics

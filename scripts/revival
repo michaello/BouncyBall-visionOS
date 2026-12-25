@@ -101,6 +101,13 @@ def main():
     try:
         if item == 'builds':
             require(all(v['exit'] == 0 for v in builds().values()), 'build checks failed')
+        elif item == 'Q21':
+            from experiments import engines
+            results={}
+            for label,pin in [('jolt','cdd8a157201ff4268b6d7158fcc42004a1b81b3b'),('jolt570','cf16769bb0ede9c45d57d06068ff0689e9702f5c')]:
+                results[label]=engines.bench(folder,previous('Q02'),run,label,'jrouwe/JoltPhysics',pin)
+                save(label+'-summary.json',results[label])
+            save('metrics.json',dict(results=results,finding='Solid sphere impulse vs 10 rad/s at 16 mm diameter. '+str({k:v['radSByDiameterMM'][16] for k,v in results.items()})+'. Retain Swift.'))
         elif item == 'Q20':
             from experiments import engines
             result=engines.bench(folder,previous('Q02'),run)
