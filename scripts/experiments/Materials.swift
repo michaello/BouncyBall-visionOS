@@ -23,7 +23,7 @@ struct Materials {
 
     static func main() async throws {
         let dir = URL(fileURLWithPath: CommandLine.arguments[1])
-        #if LIGHTING || SIZE
+        #if LIGHTING || SIZE || RENDERERS
         let dest = URL(fileURLWithPath: CommandLine.arguments[2])
         #endif
         let capture = try Capture()
@@ -76,7 +76,12 @@ struct Materials {
         mapped.normal = .init(texture:.init(normals))
         var baked = mapped
         baked.ambientOcclusion = .init(texture:.init(occlusion))
-        #if SIZE
+        #if RENDERERS
+        var component = top.components[ModelComponent.self]!
+        component.materials = [pbr]
+        top.components.set(component)
+        try await RendererTrials.run(dest,capture,table,ball,paddle,floor)
+        #elseif SIZE
         try await SizeTrials.run(dest, capture, table, ball, paddle, top, baked)
         #elseif LIGHTING
         try await Lighting.run(dir, dest, capture, light, ball, top, pbr, occlusion)

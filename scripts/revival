@@ -101,6 +101,8 @@ def main():
     try:
         if item == 'builds':
             require(all(v['exit'] == 0 for v in builds().values()), 'build checks failed')
+        elif item == 'Q10':
+            studio_check('RENDERERS',['MetalScene','RendererTrials'],'renderers')
         elif item == 'Q09':
             studio_check('SIZE',['SizeTrials'],'sizes')
         elif item == 'Q08':
