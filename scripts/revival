@@ -101,6 +101,8 @@ def main():
     try:
         if item == 'builds':
             require(all(v['exit'] == 0 for v in builds().values()), 'build checks failed')
+        elif item == 'Q13':
+            timing_trials()
         elif item == 'Q12':
             frame_loop()
         elif item == 'Q11':
@@ -253,6 +255,20 @@ def previous(item):
             save('reference-'+item+'.json', dict(path=str(metrics),sha256=digest(metrics.read_bytes())))
             return file.parent
     raise ValueError('missing '+item)
+
+
+def timing_trials():
+    import tempfile
+    from experiments import timing
+    work = ROOT/'artifacts/revival/work'
+    work.mkdir(parents=True,exist_ok=True)
+    with tempfile.TemporaryDirectory(dir=work) as directory:
+        binary = str(Path(directory)/'timing')
+        physics = sorted(map(str,Path('BouncyBall/Physics').glob('TableTennisPhysicsController*.swift')))
+        files = ['scripts/experiments/'+s+'.swift' for s in ('Capture','StudioLight','Timing')]
+        require(not run('compile','swiftc','-O',*files,*physics,'-o',binary)['exit'],'compile timing')
+        require(not run('capture',binary,str(previous('Q07')),str(folder/'trace.json'))['exit'],'capture timing')
+    save('metrics.json',timing.verify(json.loads((folder/'trace.json').read_text())))
 
 
 def frame_loop():
