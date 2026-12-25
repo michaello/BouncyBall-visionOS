@@ -2,34 +2,65 @@
 import SwiftUI
 
 struct TableTennisAppView: View {
+    @Environment(\.scenePhase) private var scenePhase
     @Bindable var model: TableTennisExperienceModel
-    @State private var inspectorVisible = true
+    @Bindable var court: RallyCourt
+    @State private var inspectorVisible = false
+    @Environment(\.openImmersiveSpace) private var enter
+    @State private var failed = false
 
     var body: some View {
         Group {
-            if model.showDiagnostics {
+            if court.active {
+                Color.clear
+            } else if model.showDiagnostics {
                 MultiSimViewRealism()
             } else {
                 TableTennisSceneView(model: model)
             }
         }
         .ornament(visibility: .visible, attachmentAnchor: .scene(.bottom), contentAlignment: .bottom) {
-            TableTennisPlayToolbar(model: model, inspectorVisible: $inspectorVisible)
+            if court.active {
+                RallyControls(court: court)
+            } else {
+                VStack {
+                    if failed { Text("Close other immersive spaces and retry. Volume play is available.") }
+                    Button("Play in room · Wall, bot or friend") {
+                        Task {
+                            if case .opened = await enter(id: "RallyCourt") { failed = false }
+                            else { failed = true }
+                        }
+                    }
+                    TableTennisPlayToolbar(model: model, inspectorVisible: $inspectorVisible)
+                }
+            }
         }
-        .ornament(visibility: inspectorVisible ? .visible : .hidden, attachmentAnchor: .scene(.trailing), contentAlignment: .center) {
+        .ornament(visibility: inspectorVisible && !court.active ? .visible : .hidden, attachmentAnchor: .scene(.leading), contentAlignment: .center) {
             TableTennisControlsOrnament(model: model)
                 .frame(width: 560, height: 720)
                 .glassBackgroundEffect()
-                .rotation3DEffect(.degrees(-8), axis: .y)
+                .rotation3DEffect(.degrees(8), axis: .y)
         }
         .task {
             model.applySimulatorLaunchOverrides()
             model.startPhoneControllerBrowsing()
+            if ProcessInfo.processInfo.arguments.contains("--replay-latest") {
+                try? await Task.sleep(for: .seconds(2.5))
+                model.startLatestGameReplay()
+            }
+        }
+        .onChange(of: scenePhase) { _, phase in
+            if phase == .active {
+                model.startGameplayProofTourIfRequested()
+            } else {
+                model.checkpointCurrentGameReplay()
+                model.suspendGameplayProofTour()
+            }
         }
     }
 }
 
 #Preview(windowStyle: .volumetric) {
-    TableTennisAppView(model: TableTennisExperienceModel())
+    TableTennisAppView(model: TableTennisExperienceModel(), court: RallyCourt())
 }
 #endif

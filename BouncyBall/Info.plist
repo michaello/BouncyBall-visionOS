@@ -2,10 +2,14 @@
 <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
 <plist version="1.0">
 <dict>
+	<key>NSCameraUsageDescription</key>
+	<string>BouncyBall uses the camera for optional hand-paddle control.</string>
 	<key>NSHandsTrackingUsageDescription</key>
 	<string>Hand tracking lets BouncyBall convert real hand motion into table-tennis ball hits.</string>
 	<key>NSLocalNetworkUsageDescription</key>
 	<string>BouncyBall uses the local network to play against a nearby opponent or pair an iPhone paddle controller.</string>
+	<key>NSMotionUsageDescription</key>
+	<string>BouncyBall uses motion from paired controllers to move the table-tennis paddle.</string>
 	<key>NSBonjourServices</key>
 	<array>
 		<string>_bouncy-paddle._tcp</string>

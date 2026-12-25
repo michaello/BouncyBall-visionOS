@@ -101,6 +101,8 @@ def main():
     try:
         if item == 'builds':
             require(all(v['exit'] == 0 for v in builds().values()), 'build checks failed')
+        elif item == 'Q18':
+            mobile_trials(True)
         elif item == 'Q17':
             mobile_trials()
         elif item == 'Q16':
@@ -276,7 +278,7 @@ def match_binary(directory, name, extra):
     return binary
 
 
-def mobile_trials():
+def mobile_trials(integrated=False):
     import tempfile
     from experiments import mobile
     work = ROOT/'artifacts/revival/work'
@@ -286,6 +288,26 @@ def mobile_trials():
         inputs = match_binary(directory,'inputs',files+['scripts/experiments/Inputs.swift'])
         require(not run('inputs',inputs,str(folder/'inputs.json'))['exit'],'input comparison')
         physics = sorted(map(str,Path('BouncyBall/Physics').glob('TableTennisPhysicsController*.swift')))
+        if integrated:
+            lib = str(ROOT/'Packages/BouncyBallCore/.build/debug')
+            tool = str(Path(directory)/'practice')
+            require(not run('practice-compile','swiftc','-I',lib,'-L',lib,'-lBouncyBallCore',*physics,
+                'BouncyBall/Shared/TableTennisRallyPlanner.swift','BouncyBall/Shared/LocalMatch.swift',
+                'BouncyBall/Shared/CourtPlacement.swift','BouncyBall/Shared/PracticeSession.swift',
+                'scripts/experiments/Practice.swift','-o',tool)['exit'],'practice compile')
+            require(not run('practice',tool,str(folder/'practice.json'))['exit'],'integrated practice')
+            save('study.json',dict(guide=['Clear play space. Choose room play. Set table size and distance.',
+                'Start Wall. Serve. Swing your right hand after the bounce or tap Return.',
+                'Start Bot, aim for five alternating legal paddle contacts. Restart.',
+                'Host Friend. Open Join Match on mobile, enter room name, return and rejoin after interruption.'],
+                protocol=['Obtain consent first. Keep pseudonymous observations and optional recordings local.',
+                  'At least five people including headset novices, casual and experienced players.',
+                  'Rotate wall, bot and friend order, alternate starting device, then swap roles.',
+                  'Observe without hints before guidance. Time from entry. Log first help and all misses.',
+                  'Five consecutive alternating legal paddle contacts, reset on dead ball. Wall excluded.',
+                  'Stop on discomfort. Ask whether to continue voluntarily after ten minutes.'],
+                targets=dict(firstReturnSecondsBelow=30,fiveHitSecondsBelow=120,unaidedFractionMinimum=.8),
+                fields='date participant consent device headsetExperience experience mode order role swap assistance firstReturnSeconds fiveHitSeconds perceivedMissCount fairness fatigue discomfort grip minutes voluntaryReplay'.split()))
         host = str(Path(directory)/'room')
         lib = str(ROOT/'Packages/BouncyBallCore/.build/debug')
         require(not run('host-compile','swiftc','-I',lib,'-L',lib,'-lBouncyBallCore',*physics,
@@ -294,8 +316,20 @@ def mobile_trials():
             'scripts/experiments/RoomHost.swift','-o',host)['exit'],'host compile')
         products = builds()
         require(not products['iphonesimulator']['exit'],'opponent build')
+        if integrated:
+            require(all(not v['exit'] for v in products.values()),'cross-platform build')
+            for sdk,names in [('xrsimulator',[b'RallySpace',b'PracticeSession',b'MatchRoom']),
+                              ('iphonesimulator',[b'TouchOpponent',b'iPadTableTennisHostView'])]:
+                binary=(Path(products[sdk]['product'])/'BouncyBall.debug.dylib').read_bytes()
+                require(all(sym in binary for sym in names),sdk+' missing play route')
         results = mobile.check(folder,Path(products['iphonesimulator']['product']),host)
-        save('metrics.json',dict(results=results,layout=mobile.compare(folder),inputs=json.loads((folder/'inputs.json').read_bytes())))
+        metrics=dict(results=results,layout=mobile.compare(folder),inputs=json.loads((folder/'inputs.json').read_bytes()))
+        if integrated:
+            traces=json.loads((folder/'practice.json').read_text())
+            metrics['practice']={k:dict(events=len(v),score=v[-1]['score']) for k,v in traces.items()}
+            metrics['playerControl']=json.loads((previous('Q12')/'player.json').read_text())
+            metrics['limits']='P desktop control. One paddle, hidden diagnostics. Vision build and shared state only. No headset runtime or human inference.'
+        save('metrics.json',metrics)
 
 
 def network_trials():

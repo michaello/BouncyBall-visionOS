@@ -1,0 +1,153 @@
+import Foundation
+import BouncyBallCore
+import simd
+
+@MainActor
+final class PracticeSession {
+    enum Mode { case wall, bot }
+    enum Input { case hand, button }
+    static let wallX: Float = 0
+    let mode: Mode
+    private(set) var input: Input = .button
+    private(set) var botZ: Float = 0
+    private var game = LocalMatch(seed: 20261225)
+    private var wall = WallDrill()
+    private var hold = 0
+
+    init(mode: Mode) { self.mode = mode }
+
+    static func offline(handAllowed: Bool) -> PracticeSession {
+        let practice = PracticeSession(mode: .bot)
+        practice.setHandAccess(handAllowed)
+        return practice
+    }
+
+    func setHandAccess(_ allowed: Bool) { input = allowed ? .hand : .button }
+
+    var snapshot: LocalMatch.Snapshot {
+        mode == .wall ? wall.snapshot : game.snapshot
+    }
+
+    func restart() {
+        game = LocalMatch(seed: 20261225)
+        wall = WallDrill()
+        hold = 0
+        botZ = 0
+    }
+
+    @discardableResult
+    func strike(lateral: Float, aim: Float, pace: Float) -> Bool {
+        guard hold == 0, snapshot.winner == nil else { return false }
+        switch mode {
+        case .bot: return game.strike(.left, lateral: lateral, aim: aim, pace: pace)
+        case .wall: return wall.strike(lateral: lateral, aim: aim, pace: pace)
+        }
+    }
+
+    @discardableResult
+    func step() -> LocalMatch.Snapshot {
+        if hold > 0 {
+            hold -= 1
+            return snapshot
+        }
+        let frame: LocalMatch.Snapshot
+        switch mode {
+        case .wall:
+            frame = wall.step()
+        case .bot:
+            if game.needsServe { game.serve() }
+            let ball = game.ball
+            // Limited lateral travel leaves wide drives open to the player.
+            let target = ball.velocity.x > 0 ? min(0.53, max(-0.53, ball.position.z)) : 0
+            let stride = 1.1 * LocalMatch.dt
+            botZ += min(stride, max(-stride, target - botZ))
+            if game.match.rally.receiverReadySide == .right, ball.position.x > 0.82 {
+                let aim: Float = game.match.rally.shotCount.isMultiple(of: 4) ? 0.14 : -0.14
+                game.strike(.right, lateral: botZ, aim: aim, pace: 1.13)
+            }
+            frame = game.step()
+        }
+        if frame.events.contains("settled") { hold = 102 }
+        return frame
+    }
+
+    /// Fold the far half upright. The score counts board contacts and missed returns.
+    @MainActor
+    private struct WallDrill {
+        static var court: TableTennisPhysicsController.Configuration {
+            var court = LocalMatch.court
+            court.hasNet = false
+            court.practiceWallX = PracticeSession.wallX
+            return court
+        }
+
+        private var ball = TableTennisPhysicsController(configuration: court, position: [-0.08,0.36,0])
+        private var reducer = GameplayReducer(mode: .freeWall)
+        private var misses = 0
+        private var tick = 0
+        private var ready = false
+        private var needsFeed = true
+        private var events: [String] = []
+
+        init() { reducer.reduce(.sessionStarted) }
+
+        var snapshot: LocalMatch.Snapshot {
+            guard case .freeWall(let drill) = reducer.state.modeState else { preconditionFailure() }
+            return .init(tick: tick, point: misses, position: ball.position, velocity: ball.velocity,
+                         spin: ball.angularVelocity, events: events,
+                         score: .init(leftPoints: drill.wallReturns, rightPoints: misses),
+                         server: .right, winner: nil, ready: ready ? .left : nil,
+                         phase: needsFeed ? .betweenPoints : .playing)
+        }
+
+        mutating func strike(lateral: Float, aim: Float, pace: Float) -> Bool {
+            let p = ball.position
+            guard ready, lateral.isFinite, aim.isFinite, pace.isFinite,
+                  abs(p.z - lateral) <= 0.115, p.x >= -1.65, ball.velocity.x < 0 else { return false }
+            // Aim through the reflected landing point. The actual rebound,
+            // including tangential friction and spin, comes from the controller.
+            let time = min(1.30, max(0.78, pace)) * (0.32 - p.x * 0.24)
+            let velocity = SIMD3<Float>((0.72 - p.x) / time,
+                (0.02 - p.y) / time + 4.9 * time,
+                (min(0.43, max(-0.43, aim)) - p.z) / time)
+            ball.setPostHitState(velocity: velocity, spin: .zero)
+            ready = false
+            reducer.reduce(.paddleHit(.init(hitter: .left, speed: Double(length(velocity)), spin: .init(x: 0, y: 0, z: 0))))
+            events.append("hit-left")
+            return true
+        }
+
+        mutating func step() -> LocalMatch.Snapshot {
+            defer { events.removeAll(keepingCapacity: true) }
+            if needsFeed {
+                needsFeed = false
+                ball = .init(configuration: Self.court, position: [-0.08,0.36,0], velocity: [-1.85,0.25,0])
+                events.append("serve-right")
+            }
+            tick += 1
+            let changes = ball.step(dt: LocalMatch.dt)
+            var missed = changes.didStop || ball.position.x < -1.65
+            for contact in changes.contacts {
+                events.append(contact.kind.rawValue)
+                switch contact.kind {
+                case .practiceWall:
+                    if abs(ball.position.z) <= 0.7625 && (0...1.37).contains(ball.position.y) {
+                        reducer.reduce(.wallReturned)
+                    } else { missed = true }
+                case .table, .edge:
+                    if ready || ball.velocity.x > 0 { missed = true }
+                    else { ready = true }
+                default: missed = true
+                }
+            }
+            if missed {
+                ready = false
+                misses += 1
+                reducer.reduce(.ballDead(.settled))
+                needsFeed = true
+                events.append("settled")
+            }
+            return snapshot
+        }
+    }
+}
