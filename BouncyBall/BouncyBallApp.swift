@@ -17,6 +17,9 @@ struct BouncyBallApp: App {
     }
 
     init() {
+        #if DEBUG
+        MatchFixture.requestedReplay()
+        #endif
         #if os(visionOS)
         TableTennisECS.register()
         #endif

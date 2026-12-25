@@ -101,6 +101,8 @@ def main():
     try:
         if item == 'builds':
             require(all(v['exit'] == 0 for v in builds().values()), 'build checks failed')
+        elif item == 'Q14':
+            replay_trials()
         elif item == 'Q13':
             timing_trials()
         elif item == 'Q12':
@@ -255,6 +257,32 @@ def previous(item):
             save('reference-'+item+'.json', dict(path=str(metrics),sha256=digest(metrics.read_bytes())))
             return file.parent
     raise ValueError('missing '+item)
+
+
+def match_binary(directory, name, extra):
+    lib = ROOT/'Packages/BouncyBallCore/.build/debug'
+    binary = str(Path(directory)/name)
+    physics = sorted(map(str,Path('BouncyBall/Physics').glob('TableTennisPhysicsController*.swift')))
+    require(not run('core','swift','build','--package-path','Packages/BouncyBallCore')['exit'],'core build')
+    require(not run('compile','swiftc','-I',str(lib),'-L',str(lib),'-lBouncyBallCore',*physics,
+        'BouncyBall/Shared/TableTennisRallyPlanner.swift','BouncyBall/Shared/LocalMatch.swift',
+        *extra,'-o',binary)['exit'],'match compile')
+    return binary
+
+
+def replay_trials():
+    import tempfile
+    from experiments import simulators,replays
+    work = ROOT/'artifacts/revival/work'
+    work.mkdir(parents=True,exist_ok=True)
+    with tempfile.TemporaryDirectory(dir=work) as directory:
+        binary = match_binary(directory,'replay',['BouncyBall/Shared/MatchFixture.swift','scripts/experiments/Replay.swift'])
+        for name in ('mac','peer'):
+            require(not run(name,binary,str(SEED),str(folder/(name+'.json')))['exit'],'peer replay')
+    products = builds()
+    require(not products['iphonesimulator']['exit'],'mobile build')
+    simulators.replay(folder, Path(products['iphonesimulator']['product']), SEED)
+    replays.validate(folder)
 
 
 def timing_trials():
