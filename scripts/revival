@@ -101,6 +101,9 @@ def main():
     try:
         if item == 'builds':
             require(all(v['exit'] == 0 for v in builds().values()), 'build checks failed')
+        elif item == 'Q22':
+            from experiments import photo
+            save('metrics.json',photo.check(folder,previous,run))
         elif item == 'Q21':
             from experiments import engines
             results={}
