@@ -5,10 +5,11 @@
 	<key>NSHandsTrackingUsageDescription</key>
 	<string>Hand tracking lets BouncyBall convert real hand motion into table-tennis ball hits.</string>
 	<key>NSLocalNetworkUsageDescription</key>
-	<string>BouncyBall uses the local network to pair with an iPhone paddle controller.</string>
+	<string>BouncyBall uses the local network to play against a nearby opponent or pair an iPhone paddle controller.</string>
 	<key>NSBonjourServices</key>
 	<array>
 		<string>_bouncy-paddle._tcp</string>
+		<string>_bbmatch._tcp</string>
 	</array>
 	<key>UIApplicationSceneManifest</key>
 	<dict>

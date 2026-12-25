@@ -101,6 +101,8 @@ def main():
     try:
         if item == 'builds':
             require(all(v['exit'] == 0 for v in builds().values()), 'build checks failed')
+        elif item == 'Q15':
+            peer_trials()
         elif item == 'Q14':
             replay_trials()
         elif item == 'Q13':
@@ -268,6 +270,17 @@ def match_binary(directory, name, extra):
         'BouncyBall/Shared/TableTennisRallyPlanner.swift','BouncyBall/Shared/LocalMatch.swift',
         *extra,'-o',binary)['exit'],'match compile')
     return binary
+
+
+def peer_trials():
+    import tempfile
+    from experiments import peers
+    work = ROOT/'artifacts/revival/work'
+    work.mkdir(parents=True,exist_ok=True)
+    with tempfile.TemporaryDirectory(dir=work) as directory:
+        binary = match_binary(directory,'peers',['BouncyBall/Shared/MatchTransport.swift',
+            'BouncyBall/Shared/MatchProtocol.swift','scripts/experiments/Peers.swift'])
+        save('metrics.json',peers.execute(folder,binary))
 
 
 def replay_trials():
