@@ -101,6 +101,8 @@ def main():
     try:
         if item == 'builds':
             require(all(v['exit'] == 0 for v in builds().values()), 'build checks failed')
+        elif item == 'Q08':
+            studio_check('LIGHTING',['Lighting','Atlas'],'shadows')
         elif item == 'Q07':
             materials()
         elif item == 'Q06':
@@ -243,6 +245,25 @@ def previous(item):
             save('reference-'+item+'.json', dict(path=str(metrics),sha256=digest(metrics.read_bytes())))
             return file.parent
     raise ValueError('missing '+item)
+
+
+def studio_check(flag, sources, analyzer):
+    import tempfile
+    from experiments import blender
+    base = previous('Q06')
+    inputs = previous('Q07')
+    work = ROOT/'artifacts/revival/work'
+    source = ROOT/'scripts/experiments'
+    files = ['Capture','StudioLight','Materials']+sources
+    work.mkdir(parents=True,exist_ok=True)
+    with tempfile.TemporaryDirectory(dir=work) as directory:
+        binary = str(Path(directory)/'studio')
+        require(not run('compile','swiftc','-O','-D',flag,*[str(source/(n+'.swift')) for n in files],
+                        '-o',binary)['exit'],'compile '+flag)
+        require(not run('studio',binary,str(inputs),str(folder))['exit'],'capture '+flag)
+    require(not run('analysis',blender.tool(work),'--background','--factory-startup','--python-exit-code','1',
+        '--python',str(source/(analyzer+'.py')),'--',str(folder),str(base))['exit'],'studio analysis')
+    require(json.loads((folder/'metrics.json').read_text())['results'],'missing results')
 
 
 def materials():

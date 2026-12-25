@@ -23,6 +23,9 @@ struct Materials {
 
     static func main() async throws {
         let dir = URL(fileURLWithPath: CommandLine.arguments[1])
+        #if LIGHTING || SIZE
+        let dest = URL(fileURLWithPath: CommandLine.arguments[2])
+        #endif
         let capture = try Capture()
         let environment = try await StudioLight.environment()
         capture.renderer.lighting.resource = environment
@@ -73,6 +76,9 @@ struct Materials {
         mapped.normal = .init(texture:.init(normals))
         var baked = mapped
         baked.ambientOcclusion = .init(texture:.init(occlusion))
+        #if LIGHTING
+        try await Lighting.run(dir, dest, capture, light, ball, top, pbr, occlusion)
+        #else
         var graph = try await ShaderGraphMaterial(named:"/Root/Laminate",from:URL(fileURLWithPath:CommandLine.arguments[2]))
         try graph.setParameter(name:"Finish",value:.float(0.54))
         let variants: [(String,any Material)] = [("basic",basic),("constant",pbr),("mapped",mapped),("baked",baked),("graph",graph)]
@@ -107,5 +113,6 @@ struct Materials {
             results[name] = ["type":String(describing:type(of:bound)), "bindings":slots,"milliseconds":times]
         }
         try JSONSerialization.data(withJSONObject:results,options:[.prettyPrinted,.sortedKeys]).write(to:dir.appendingPathComponent("materials.json"))
+        #endif
     }
 }
