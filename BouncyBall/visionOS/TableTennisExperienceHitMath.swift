@@ -18,37 +18,10 @@ extension TableTennisExperienceModel {
         faceNormal: SIMD3<Float>
     ) -> PaddleRebound {
         let normal = normalizedOr(faceNormal, fallback: SIMD3<Float>(1, 0, 0))
-        let mass: Float = 0.0027
-        let inertia = (2.0 / 3.0) * mass * activeBallRadius * activeBallRadius
-        let relative = ballVelocity - paddleVelocity
-        let approachSpeed = max(0, -dot(relative, normal))
-        // rubber and sponge lose more energy the harder the hit: about 0.85 at 2 m/s
-        // down to about 0.6 at 20 m/s
-        let restitution = clampFloat(0.88 - 0.014 * approachSpeed, 0.58, 0.86)
-        let normalImpulse = mass * (1 + restitution) * approachSpeed
-
-        let contactRadius = -normal * activeBallRadius
-        let contactRelative = relative + cross(ballSpin, contactRadius)
-        let tangentVelocity = contactRelative - dot(contactRelative, normal) * normal
-        let tangentSpeed = length(tangentVelocity)
-
-        var velocityChange = (normalImpulse / mass) * normal
-        var spinChange = SIMD3<Float>.zero
-        if tangentSpeed > 0.0001 {
-            // the contact point stops sliding and springs back a little (tangential
-            // restitution 0.3). grip friction on the normal impulse caps how much the
-            // rubber can bite. 0.4 comes from the hollow-sphere inertia factor 2/3
-            let stickImpulse = mass * 0.4 * (1 + 0.3) * tangentSpeed
-            let gripLimit = 0.8 * normalImpulse
-            let impulse = -tangentVelocity / tangentSpeed * min(stickImpulse, gripLimit)
-            velocityChange += impulse / mass
-            spinChange = cross(contactRadius, impulse) / inertia
-        }
-
-        return PaddleRebound(
-            velocity: ballVelocity + velocityChange,
-            angularVelocity: ballSpin + spinChange
-        )
+        let result = PaddleSweep.rebound(ballVelocity: ballVelocity, ballSpin: ballSpin,
+                                          paddleVelocity: paddleVelocity, faceNormal: normal,
+                                          radius: activeBallRadius)
+        return PaddleRebound(velocity: result.velocity, angularVelocity: result.angularVelocity)
     }
 
     func tableClearingVelocity(from position: SIMD3<Float>, to target: SIMD3<Float>, flightTime: Float, netClearance: Float) -> SIMD3<Float> {

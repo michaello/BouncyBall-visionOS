@@ -101,6 +101,8 @@ def main():
     try:
         if item == 'builds':
             require(all(v['exit'] == 0 for v in builds().values()), 'build checks failed')
+        elif item == 'Q04':
+            robot()
         elif item == 'Q03':
             from experiments import flight
             for tool in ['ffmpeg','ffprobe']:
@@ -226,6 +228,50 @@ def controller(engine, source):
             files += sorted(map(str, Path('BouncyBall/Physics').glob('TableTennisPhysicsController*.swift')))
         require(not run(engine+'-compile', 'swiftc', '-O', *files, '-o', binary)['exit'], 'compile '+engine)
         require(not run(engine, binary, str(folder/'fixtures.json'), str(folder/(engine+'.json')))['exit'], engine)
+
+
+def robot():
+    import csv
+    import tempfile
+    work = ROOT/'artifacts/revival/work'
+    work.mkdir(parents=True, exist_ok=True)
+    with tempfile.TemporaryDirectory(dir=work) as directory:
+        binary = str(Path(directory)/'robot')
+        require(not run('compile','swiftc','-O','scripts/experiments/Robot.swift',
+            'BouncyBall/Physics/PaddleSweep.swift','Packages/BouncyBallCore/Sources/BouncyBallCore/SeededRandom.swift',
+            '-o',binary)['exit'], 'robot compile')
+        require(not run('robot',binary,str(folder/'robot.csv'))['exit'], 'robot failed')
+    metrics = json.loads((folder/'robot.log').read_text())
+    with (folder/'robot.csv').open() as raw:
+        rows = list(csv.DictReader(raw))
+    def valid(records):
+        return (len(records)==metrics['swings']>=10000 and
+                all(int(r['count'])==int(bool(r['referenceS'])) for r in records) and
+                all(float(r['outwardMps'])>0 and float(r['energyRatio'])<=1.00001 and
+                    float(r['spinErrorRadS'])<.002 for r in records if r['referenceS']))
+    require(valid(rows) and metrics['stationaryBlocks']>0, 'raw swing mismatch')
+    for count in ('0','2'):
+        require(not valid([dict(rows[0],count=count)]+rows[1:]),'accepted missing or duplicate event')
+    require(not valid([dict(rows[2],count='1')]+rows[1:]),'accepted false contact')
+    source = Path('BouncyBall/visionOS/TableTennisExperienceHandHitDetection.swift').read_text()
+    require('PaddleSweep.contact(' in source, 'production sweep disconnected')
+    gate = source[source.index('        let minimumSwingEnergy'):source.index('            logHandHitReject(reason: "energy"')]
+    probe = folder/'Stationary.swift'
+    probe.write_text("""import Foundation
+func accepts(swingEnergy: Float, paddleStep: Float, mountedHandPaddleAngularSpeed: Float, validationNaturalContactPending: Bool, approachDot: Float) -> Bool {
+""" + gate + """
+        return false
+    }
+    return true
+}
+for flag in [false, true] {
+    precondition(accepts(swingEnergy: 0, paddleStep: 0, mountedHandPaddleAngularSpeed: 0, validationNaturalContactPending: flag, approachDot: -4))
+    precondition(!accepts(swingEnergy: 0.55, paddleStep: 0.004, mountedHandPaddleAngularSpeed: 0, validationNaturalContactPending: flag, approachDot: 0))
+}
+print("stationary block accepted, weak stationary-ball swing rejected")
+""")
+    require(not run('stationary','swift',str(probe))['exit'], 'live energy gate')
+    save('metrics.json',metrics)
 
 
 def impacts():

@@ -70,18 +70,15 @@ extension TableTennisExperienceModel {
         let paddleStep = length(paddlePosition - (previousMountedHandPaddlePosition ?? paddlePosition))
         let previousPosition = previousMountedHandPaddlePosition ?? paddlePosition
         let previousOrientation = previousMountedHandPaddleOrientation ?? mountedHandPaddleOrientation
-        let obbHalfExtents = mountedHandHitObbHalfExtents == .zero ? handPaddleHitObbHalfExtents() : mountedHandHitObbHalfExtents
+        let half = SIMD3<Float>(0.175, 0.155, 0.038) * tableStrikePaddleScale
         let ballStart = lastMountedHandHitTestBallPosition ?? simulation.position
-        let obbContact = sweptHandPaddleObbDistance(
-            ballStart: ballStart,
-            ballEnd: simulation.position,
-            previousPosition: previousPosition,
-            previousOrientation: previousOrientation,
-            currentPosition: paddlePosition,
-            currentOrientation: mountedHandPaddleOrientation,
-            halfExtents: obbHalfExtents
+        let entry = PaddleSweep.contact(
+            ballStart: ballStart, ballEnd: simulation.position,
+            start: previousPosition, end: paddlePosition,
+            from: previousOrientation, to: mountedHandPaddleOrientation,
+            half: half, radius: activeBallRadius
         )
-        let distance = obbContact.distance
+        let distance: Float = entry == nil ? length(simulation.position - paddlePosition) : 0
         let faceSpeed = mountedHandPaddleAngularSpeed * 0.115
         let swingEnergy = speed + min(faceSpeed, 2.8) * 0.62
 
@@ -93,15 +90,18 @@ extension TableTennisExperienceModel {
             logHandHitReject(reason: "cooldown", distance: distance, speed: speed, angularSpeed: mountedHandPaddleAngularSpeed, energy: swingEnergy, paddleStep: paddleStep, now: now)
             return
         }
-        guard obbContact.overlaps else {
+        guard let entry else {
             logHandHitReject(reason: "obbDistance", distance: distance, speed: speed, angularSpeed: mountedHandPaddleAngularSpeed, energy: swingEnergy, paddleStep: paddleStep, now: now)
             return
         }
 
         let directionX: Float = simulation.position.x <= 0 ? 1 : -1
-        let tableFaceNormal = normalizedOr(mountedHandPaddleFaceNormal, fallback: SIMD3<Float>(directionX, 0, 0))
+        let atContact = simd_slerp(previousOrientation, mountedHandPaddleOrientation, entry)
+        let tableFaceNormal = normalizedOr(atContact.act(SIMD3<Float>(0, 0, -1)), fallback: SIMD3<Float>(directionX, 0, 0))
         let outgoingNormal = tableFaceNormal.x * directionX >= 0 ? tableFaceNormal : -tableFaceNormal
-        let ballDirectionFromPaddle = normalizedOr(simulation.position - paddlePosition, fallback: outgoingNormal)
+        let center = previousPosition + (paddlePosition - previousPosition) * entry
+        let impact = ballStart + (simulation.position - ballStart) * entry
+        let ballDirectionFromPaddle = normalizedOr(impact - center, fallback: outgoingNormal)
         let faceDot = simd_dot(ballDirectionFromPaddle, outgoingNormal)
         guard faceDot > -0.18 else {
             logHandHitReject(reason: "wrongFaceSide", distance: distance, speed: speed, angularSpeed: mountedHandPaddleAngularSpeed, energy: swingEnergy, paddleStep: paddleStep, now: now, faceDot: faceDot)
@@ -115,9 +115,10 @@ extension TableTennisExperienceModel {
             return
         }
 
-        let minimumSwingEnergy: Float = validationNaturalContactPending ? 0.50 : 0.62
-        let minimumPaddleStep: Float = validationNaturalContactPending ? 0.0035 : 0.006
-        guard swingEnergy > minimumSwingEnergy && (paddleStep > minimumPaddleStep || mountedHandPaddleAngularSpeed > 1.15) else {
+        let minimumSwingEnergy: Float = 0.62
+        let minimumPaddleStep: Float = 0.006
+        let activeSwing = swingEnergy > minimumSwingEnergy && (paddleStep > minimumPaddleStep || mountedHandPaddleAngularSpeed > 1.15)
+        guard approachDot < -0.30 || activeSwing else {
             logHandHitReject(reason: "energy", distance: distance, speed: speed, angularSpeed: mountedHandPaddleAngularSpeed, energy: swingEnergy, paddleStep: paddleStep, now: now, faceDot: faceDot, approachDot: approachDot)
             return
         }
