@@ -101,6 +101,8 @@ def main():
     try:
         if item == 'builds':
             require(all(v['exit'] == 0 for v in builds().values()), 'build checks failed')
+        elif item == 'Q02':
+            impacts()
         elif item == 'Q01':
             baseline(meta, sources)
         else:
@@ -198,6 +200,41 @@ def baseline(meta, sources):
             raise ValueError('accepted '+name)
     save('rejections.json', controls)
     print('22 experiments, rejected:', ', '.join(controls))
+
+
+def controller(engine, source):
+    import tempfile
+    work = ROOT/'artifacts/revival/work'
+    work.mkdir(parents=True, exist_ok=True)
+    with tempfile.TemporaryDirectory(dir=work) as directory:
+        binary = str(Path(directory)/engine)
+        files = ['scripts/experiments/Fixtures.swift', 'scripts/experiments/'+source+'.swift']
+        if source == 'Controller':
+            files += sorted(map(str, Path('BouncyBall/Physics').glob('TableTennisPhysicsController*.swift')))
+        require(not run(engine+'-compile', 'swiftc', '-O', *files, '-o', binary)['exit'], 'compile '+engine)
+        require(not run(engine, binary, str(folder/'fixtures.json'), str(folder/(engine+'.json')))['exit'], engine)
+
+
+def impacts():
+    from experiments import impact
+    save('fixtures.json', impact.fixtures())
+    controller('swift', 'Controller')
+    controller('native', 'Native')
+    report = impact.compare(folder, ['swift', 'native'])
+    raw = json.loads((folder/'native.json').read_text())[0]
+    for point in raw['samples']:
+        point['p'] = raw['samples'][0]['p']
+    try:
+        impact.score(impact.fixtures()[0], raw)
+    except ValueError:
+        print('Rejected frozen native positions')
+    else:
+        raise ValueError('accepted static simulation')
+    save('metrics.json', dict(results=report,
+        reference='Vacuum ballistic, Newton restitution and hollow sphere Coulomb impulse. Smooth corner bound. Exact quadratic drag apex separately.',
+        limits='Post-impact errors at first sampled impulse include quantization, drag, lift and net compliance. Paddle uses rigid face in translating frame. CPU includes sampling and native scene updates, no display.',
+        decision='Retain Swift pending edge repair and calibrated holdouts. Native simulator performance cannot establish hardware performance.'))
+    require(all(report['swift'+str(hz)]['dropPasses']==36 for hz in (60,120,240,480,960)), 'regulation drops')
 
 
 if __name__ == '__main__':
