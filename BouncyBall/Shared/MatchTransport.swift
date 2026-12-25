@@ -11,7 +11,8 @@ final class MatchTransport {
     var report: ((String) -> Void)?
     var port: UInt16? { listener?.port?.rawValue }
 
-    private static let service = "_bbmatch._tcp"
+    private let serviceType: String
+    private let tls: (() -> NWProtocolTLS.Options)?
     private static let maxPayload = 1_048_576
     private var listener: NWListener?
     private var browser: NWBrowser?
@@ -20,7 +21,10 @@ final class MatchTransport {
     private var buffered = Data()
     private var pendingBytes = 0
 
-    init() {}
+    init(serviceType: String = "_bbmatch._tcp", tls: (() -> NWProtocolTLS.Options)? = nil) {
+        self.serviceType = serviceType
+        self.tls = tls
+    }
 
     private func parameters() -> NWParameters {
         let tcp = NWProtocolTCP.Options()
@@ -29,7 +33,7 @@ final class MatchTransport {
         tcp.keepaliveIdle = 5
         tcp.keepaliveInterval = 2
         tcp.keepaliveCount = 3
-        let parameters = NWParameters(tls: nil, tcp: tcp)
+        let parameters = NWParameters(tls: tls?(), tcp: tcp)
         parameters.includePeerToPeer = true
         return parameters
     }
@@ -37,7 +41,7 @@ final class MatchTransport {
     func host(name: String) throws {
         stop()
         let service = try NWListener(using: parameters())
-        var advertisement = NWListener.Service(name: name, type: Self.service)
+        var advertisement = NWListener.Service(name: name, type: serviceType)
         advertisement.noAutoRename = true
         service.service = advertisement
         listener = service
@@ -69,7 +73,7 @@ final class MatchTransport {
 
     func join(name: String) {
         stop()
-        let search = NWBrowser(for: .bonjour(type: Self.service, domain: nil), using: parameters())
+        let search = NWBrowser(for: .bonjour(type: serviceType, domain: nil), using: parameters())
         browser = search
         search.stateUpdateHandler = { [weak self, weak search] state in
             MainActor.assumeIsolated {

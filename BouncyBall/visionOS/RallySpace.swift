@@ -26,6 +26,8 @@ final class RallyCourt {
     @ObservationIgnored private var lastHand = 0.0
     @ObservationIgnored private var previous: TableTennisPose?
     @ObservationIgnored private var ball = SIMD3<Float>(-1,0.34,0)
+    @ObservationIgnored private var monitorUpdate: EventSubscription?
+    @ObservationIgnored private var monitorPaddle: SIMD3<Float>?
     private var now: Double { ProcessInfo.processInfo.systemUptime }
 
     func install(_ content: RealityViewContent) {
@@ -37,6 +39,10 @@ final class RallyCourt {
         scene = renderer
         fallback = renderer.diagnosticsSnapshot().assetSource != .authored
         content.add(renderer.rootEntity)
+        monitorUpdate = content.subscribe(to: SceneEvents.Update.self) { [weak self] _ in
+            guard let self, RallyMonitor.shared.connected else { return }
+            RallyMonitor.shared.room(self, frame: practice?.snapshot ?? room?.snapshot, paddle: monitorPaddle)
+        }
         let wall = ModelEntity(mesh:.generateBox(size:[0.024,1.37,1.525]),
                                materials:[SimpleMaterial(color:.systemTeal,isMetallic:false)])
         wall.position = [PracticeSession.wallX+0.012,0.685,0]
@@ -68,6 +74,7 @@ final class RallyCourt {
         room = nil
         practice = nil
         roomName = ""
+        monitorPaddle = nil
         playing = false
         pending = 0
         previous = nil
@@ -110,6 +117,13 @@ final class RallyCourt {
         }
     }
 
+    func leave() {
+        monitorUpdate?.cancel()
+        monitorUpdate = nil
+        stop()
+        active = false
+    }
+
     func requestReturn() { pending = now+1.25 }
 
     private func render(_ frame: LocalMatch.Snapshot) {
@@ -134,6 +148,10 @@ final class RallyCourt {
                     if button { display.position = p - [0.028,0,0] }
                 }
             }
+        }
+        monitorPaddle = display.position
+        for event in frame.events where ["hit-left","hit-right","table","net","practiceWall","edge","floor"].contains(event) {
+            RallyMonitor.shared.contact(event,speed:length(frame.velocity))
         }
         previous = tracked
         ball = p
@@ -179,7 +197,7 @@ struct RallySpace: View {
         RealityView { content in court.install(content) }
             .task { await court.simulate() }
             .task { await court.track(model) }
-            .onDisappear { court.stop(); court.active = false }
+            .onDisappear { court.leave() }
     }
 }
 

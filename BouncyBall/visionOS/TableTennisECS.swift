@@ -172,6 +172,7 @@ struct TableTennisSimulationSystem: System {
             runtime.accumulatedTime -= step
         }
 
+        RallyMonitor.shared.volume(model)
         let snapshot = TableTennisSnapshot(model: model)
         if snapshot != runtime.lastSnapshot {
             runtime.lastSnapshot = snapshot

@@ -97,6 +97,7 @@ extension TableTennisExperienceModel {
         let appliedSpeed = appliesSpeedScale ? scaledHitSpeed(speed) : speed
         simulation.applyHandHit(direction: direction, speed: appliedSpeed, spin: spin)
         let now = Date().timeIntervalSinceReferenceDate
+        RallyMonitor.shared.contact(contactLabel, speed: appliedSpeed)
         playPaddleHitAudio(speed: appliedSpeed, now: now)
         recordGameplayHit(direction: direction, speed: appliedSpeed, spin: spin, now: now)
         lastContact = contactLabel

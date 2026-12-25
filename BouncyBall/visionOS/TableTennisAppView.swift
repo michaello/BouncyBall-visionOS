@@ -21,14 +21,20 @@ struct TableTennisAppView: View {
         }
         .ornament(visibility: .visible, attachmentAnchor: .scene(.bottom), contentAlignment: .bottom) {
             if court.active {
-                RallyControls(court: court)
+                VStack {
+                    RallyControls(court: court)
+                    MonitorButton(model:model,court:court)
+                }
             } else {
                 VStack {
                     if failed { Text("Close other immersive spaces and retry. Volume play is available.") }
-                    Button("Play in room · Wall, bot or friend") {
-                        Task {
-                            if case .opened = await enter(id: "RallyCourt") { failed = false }
-                            else { failed = true }
+                    HStack {
+                        MonitorButton(model:model,court:court)
+                        Button("Play in room · Wall, bot or friend") {
+                            Task {
+                                if case .opened = await enter(id: "RallyCourt") { failed = false }
+                                else { failed = true }
+                            }
                         }
                     }
                     TableTennisPlayToolbar(model: model, inspectorVisible: $inspectorVisible)
@@ -44,6 +50,11 @@ struct TableTennisAppView: View {
         .task {
             model.applySimulatorLaunchOverrides()
             model.startPhoneControllerBrowsing()
+            #if DEBUG && targetEnvironment(simulator)
+            if ProcessInfo.processInfo.environment["RALLY_PROBE"] == "1" {
+                RallyMonitor.shared.enable(model,court)
+            }
+            #endif
             if ProcessInfo.processInfo.arguments.contains("--replay-latest") {
                 try? await Task.sleep(for: .seconds(2.5))
                 model.startLatestGameReplay()
@@ -53,6 +64,7 @@ struct TableTennisAppView: View {
             if phase == .active {
                 model.startGameplayProofTourIfRequested()
             } else {
+                if phase == .background { RallyMonitor.shared.disable() }
                 model.checkpointCurrentGameReplay()
                 model.suspendGameplayProofTour()
             }

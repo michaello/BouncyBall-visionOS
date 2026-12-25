@@ -126,6 +126,9 @@ extension TableTennisExperienceModel {
         for contact in events.contacts where contact.kind == .net {
             triggerNetImpactFlash(at: simulation.position, impactSpeed: contact.impactSpeed)
         }
+        for impact in events.contacts {
+            RallyMonitor.shared.contact(impact.kind.label, speed: impact.impactSpeed)
+        }
         playContactAudio(events.contacts, now: now)
         updateVisualEffects()
 
