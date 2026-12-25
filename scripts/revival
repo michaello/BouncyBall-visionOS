@@ -101,6 +101,9 @@ def main():
     try:
         if item == 'builds':
             require(all(v['exit'] == 0 for v in builds().values()), 'build checks failed')
+        elif item == 'Q24':
+            from experiments import observations
+            observations.holdouts(folder,previous,save,unavailable)
         elif item == 'Q23':
             vision_check()
         elif item == 'Q22':
