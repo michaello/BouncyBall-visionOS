@@ -194,3 +194,28 @@ def latency(folder,previous,save,unavailable):
         raise ValueError('unmeasured alignment or resolution')
     save('metrics.json',dict(results=evaluate(observed['events']),resolutionMS=observed['resolutionMS'],
         alignment=observed['clockAlignment'],finding='External event intervals in ms, median and p95.'))
+
+
+def physical_match(model,save,unavailable):
+    root=Path('artifacts/revival/inputs')/model
+    logs=[root/(name+'.json') for name in ('host','opponent')]
+    if not all(path.exists() for path in logs):
+        unavailable('Missing physical point records for '+model,'See network and mobile controls')
+    host,guest=[json.loads(path.read_text()) for path in logs]
+    if (host['model']!='Vision Pro' or guest['model']!=model or not guest['touches'] or not host['strokes'] or
+        any(not r['signedBuild'] or not r['date'] or r['joins']<2 for r in [host,guest]) or
+        host['points']!=guest['points'] or len(host['points'])!=100):
+        raise ValueError('unmatched physical records')
+    seen=set()
+    score=[0,0]
+    for index,row in enumerate(host['points'],1):
+        score[['left','right'].index(row['winner'])]+=1
+        if row['score']!=score or row['point']!=index or row['server'] not in ('left','right'):
+            raise ValueError('invalid point')
+        for event in row['contacts']:
+            if event in seen:
+                raise ValueError('duplicate contact')
+            seen.add(event)
+    if not seen:
+        raise ValueError('no contacts')
+    save('metrics.json',dict(score=score,contacts=len(seen),finding='Matched 100 physical points on '+model))

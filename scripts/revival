@@ -101,6 +101,8 @@ def main():
     try:
         if item == 'builds':
             require(all(v['exit'] == 0 for v in builds().values()), 'build checks failed')
+        elif item == 'Q28':
+            pairing_check('iPhone')
         elif item == 'Q27':
             from experiments import observations
             observations.latency(folder,previous,save,unavailable)
@@ -315,7 +317,7 @@ def match_binary(directory, name, extra):
     return binary
 
 
-def mobile_trials(integrated=False):
+def mobile_trials(integrated=False,kinds=('ipad','iphone')):
     import tempfile
     from experiments import mobile
     work = ROOT/'artifacts/revival/work'
@@ -359,8 +361,8 @@ def mobile_trials(integrated=False):
                               ('iphonesimulator',[b'TouchOpponent',b'iPadTableTennisHostView'])]:
                 binary=(Path(products[sdk]['product'])/'BouncyBall.debug.dylib').read_bytes()
                 require(all(sym in binary for sym in names),sdk+' missing play route')
-        results = mobile.check(folder,Path(products['iphonesimulator']['product']),host)
-        metrics=dict(results=results,layout=mobile.compare(folder),inputs=json.loads((folder/'inputs.json').read_bytes()))
+        results = mobile.check(folder,Path(products['iphonesimulator']['product']),host,kinds)
+        metrics=dict(results=results,layout=mobile.compare(folder,kinds),inputs=json.loads((folder/'inputs.json').read_bytes()))
         if integrated:
             traces=json.loads((folder/'practice.json').read_text())
             metrics['practice']={k:dict(events=len(v),score=v[-1]['score']) for k,v in traces.items()}
@@ -406,6 +408,21 @@ def unavailable(message,fallback):
     save('block.json',dict(reason='access',output=message,fallback=fallback))
     print(message,flush=True)
     raise SystemExit(2)
+
+
+def pairing_check(model):
+    from experiments import observations
+    connected=observations.devices(folder,run,['realityDevice',model])
+    device=model.lower()
+    missing=[kind for kind in ('realityDevice',model) if kind not in connected]
+    if missing:
+        require(not run('network','scripts/revival','check','Q15')['exit'],'network regression')
+        peers=json.loads((previous('Q15')/'metrics.json').read_text())
+        require(len(peers['results'])==100 and peers['joins']==2,'missing network evidence')
+        mobile_trials(kinds=(device,))
+        unavailable('Physical Vision Pro vs '+model+' unavailable. Missing '+', '.join(missing),
+                    '100 identical independent Mac peer points and separate '+model+' simulator touch, score, reconnect')
+    observations.physical_match(model,save,unavailable)
 
 
 def vision_check():

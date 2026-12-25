@@ -118,9 +118,9 @@ def pairing(device,folder,port,name):
             (folder/'touch.jsonl').write_bytes(source.read_bytes()[offset:])
 
 
-def check(folder,app,binary):
+def check(folder,app,binary,kinds=('ipad','iphone')):
     results = {}
-    for kind in ('ipad','iphone'):
+    for kind in kinds:
         target=folder/kind
         target.mkdir()
         name='Rally-'+uuid.uuid4().hex[:8]
@@ -138,9 +138,9 @@ def check(folder,app,binary):
     return results
 
 
-def compare(folder):
+def compare(folder,kinds=('iphone','ipad')):
     report={}
-    for kind in ('iphone','ipad'):
+    for kind in kinds:
         root=folder/kind
         game=rows(root/'touch.jsonl')
         camera=next(e for e in reversed(game) if e['kind']=='camera')
