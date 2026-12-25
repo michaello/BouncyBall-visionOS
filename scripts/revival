@@ -101,6 +101,8 @@ def main():
     try:
         if item == 'builds':
             require(all(v['exit'] == 0 for v in builds().values()), 'build checks failed')
+        elif item == 'Q29':
+            pairing_check('iPad')
         elif item == 'Q28':
             pairing_check('iPhone')
         elif item == 'Q27':
