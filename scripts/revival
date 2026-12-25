@@ -101,6 +101,8 @@ def main():
     try:
         if item == 'builds':
             require(all(v['exit'] == 0 for v in builds().values()), 'build checks failed')
+        elif item == 'Q07':
+            materials()
         elif item == 'Q06':
             tables()
         elif item == 'Q05':
@@ -232,6 +234,37 @@ def controller(engine, source):
             files += sorted(map(str, Path('BouncyBall/Physics').glob('TableTennisPhysicsController*.swift')))
         require(not run(engine+'-compile', 'swiftc', '-O', *files, '-o', binary)['exit'], 'compile '+engine)
         require(not run(engine, binary, str(folder/'fixtures.json'), str(folder/(engine+'.json')))['exit'], engine)
+
+
+def previous(item):
+    for file in sorted(folder.parents[1].glob('*/'+item+'/run.json'),reverse=True):
+        if json.loads(file.read_text()).get('passed'):
+            metrics = file.parent/'metrics.json'
+            save('reference-'+item+'.json', dict(path=str(metrics),sha256=digest(metrics.read_bytes())))
+            return file.parent
+    raise ValueError('missing '+item)
+
+
+def materials():
+    import tempfile
+    import shutil
+    from experiments import blender
+    base = previous('Q06')
+    work = ROOT/'artifacts/revival/work'
+    source = ROOT/'scripts/experiments'
+    command = [blender.tool(work),'--background','--factory-startup','--python-exit-code','1','--python']
+    require(not run('maps',*command,str(source/'maps.py'),'--',str(folder))['exit'],'map bake')
+    shutil.copyfile(ROOT/'Packages/RealityKitContent/Sources/RealityKitContent/RealityKitContent.rkassets/AuthoredPaddle.usdc',
+                    folder/'AuthoredPaddle.usdc')
+    with tempfile.TemporaryDirectory(dir=work) as directory:
+        binary = str(Path(directory)/'materials')
+        require(not run('compile','swiftc','-O',*[str(source/(n+'.swift')) for n in
+            ['Capture','StudioLight','Materials']],'-o',binary)['exit'],'material compile')
+        require(not run('materials',binary,str(folder),str(source/'Laminate.usda'))['exit'],'material sweep')
+    require(not run('finish',*command,str(source/'finish.py'),'--',str(folder),str(base))['exit'],'material probes')
+    results = json.loads((folder/'metrics.json').read_text())
+    require(len(results['measurements'])==5 and results['occlusionPixels']>0,'missing material difference')
+    print('Occlusion changed',results['occlusionPixels'],'pixels')
 
 
 def tables():

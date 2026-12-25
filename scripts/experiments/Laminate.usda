@@ -1,0 +1,24 @@
+#usda 1.0
+(
+    defaultPrim = "Root"
+    metersPerUnit = 1
+    upAxis = "Y"
+)
+def Xform "Root"
+{
+    def Material "Laminate"
+    {
+        float inputs:Finish = 0.54
+        token outputs:mtlx:surface.connect = </Root/Laminate/Surface.outputs:out>
+        def Shader "Surface"
+        {
+            uniform token info:id = "ND_UsdPreviewSurface_surfaceshader"
+            color3f inputs:diffuseColor = (0.012, 0.092, 0.235)
+            float inputs:metallic = 0
+            float inputs:clearcoat = 0.08
+            float inputs:clearcoatRoughness = 0.45
+            float inputs:roughness.connect = </Root/Laminate.inputs:Finish>
+            token outputs:out
+        }
+    }
+}
