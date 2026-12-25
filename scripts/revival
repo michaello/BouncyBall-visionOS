@@ -101,6 +101,10 @@ def main():
     try:
         if item == 'builds':
             require(all(v['exit'] == 0 for v in builds().values()), 'build checks failed')
+        elif item == 'Q20':
+            from experiments import engines
+            result=engines.bench(folder,previous('Q02'),run)
+            save('metrics.json',dict(results=result,finding=f"Box3D {result['dropPasses']}/36 regulation drops, {len(result['contactMismatches'])} impulse disagreements. Retain Swift."))
         elif item in ('matrix','Q19'):
             from experiments import evidence
             report=evidence.generate(folder,design())
