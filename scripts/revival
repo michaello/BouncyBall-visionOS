@@ -101,6 +101,8 @@ def main():
     try:
         if item == 'builds':
             require(all(v['exit'] == 0 for v in builds().values()), 'build checks failed')
+        elif item == 'Q16':
+            network_trials()
         elif item == 'Q15':
             peer_trials()
         elif item == 'Q14':
@@ -270,6 +272,28 @@ def match_binary(directory, name, extra):
         'BouncyBall/Shared/TableTennisRallyPlanner.swift','BouncyBall/Shared/LocalMatch.swift',
         *extra,'-o',binary)['exit'],'match compile')
     return binary
+
+
+def network_trials():
+    import tempfile
+    from experiments import links
+    work = ROOT/'artifacts/revival/work'
+    work.mkdir(parents=True,exist_ok=True)
+    with tempfile.TemporaryDirectory(dir=work) as directory:
+        binary = match_binary(directory,'network',['BouncyBall/Shared/MatchProtocol.swift',
+            'scripts/experiments/NetworkTrials.swift'])
+        require(not run('links',binary,str(folder/'trials.json'))['exit'],'network simulation')
+    rows = json.loads((folder/'trials.json').read_text())
+    results = links.analyze(rows)
+    rows[0]['peerMismatch'] = True
+    try:
+        links.analyze(rows)
+    except ValueError:
+        print('Rejected unsettled point')
+    else:
+        raise ValueError('accepted divergent peer')
+    save('metrics.json',dict(results=results,rateHz=120,lossProbability=.02,jitterMS=10,
+        limits='Seeded fork at each legal right return. Simulated TCP in-order delivery, one RTT retransmission penalty. Per-update corrections include ordinary motion for unsmoothed replication. No human fairness claim.'))
 
 
 def peer_trials():

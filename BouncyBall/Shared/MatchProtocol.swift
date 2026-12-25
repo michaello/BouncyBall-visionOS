@@ -28,6 +28,11 @@ struct MatchAuthority {
     private(set) var lastTimestamp = -Double.infinity
     private(set) var game: LocalMatch
     private(set) var connected = false
+    private var history = [LocalMatch]()
+    private var replayedHit = false
+    private var settlementWait = 0
+    // 150 ms RTT, one retransmission and 20 ms combined jitter at 120 Hz.
+    static let historyTicks = 40
 
     init(seed: UInt64, limit: Int = 7) { game = LocalMatch(seed:seed,limit:limit) }
 
@@ -40,24 +45,63 @@ struct MatchAuthority {
 
     mutating func suspend() { connected = false }
 
-    mutating func receive(_ stroke: StrokeInput) -> Bool {
+    mutating func receive(_ stroke: StrokeInput, rewind: Bool = true) -> Bool {
         guard connected, stroke.sequence > lastSequence, stroke.timestamp.isFinite,
               stroke.timestamp >= lastTimestamp, stroke.point == game.point,
-              stroke.tick >= game.tick-24, stroke.tick <= game.tick else { return false }
+              stroke.tick >= max(0,game.tick-Self.historyTicks), stroke.tick <= game.tick else { return false }
         lastSequence = stroke.sequence
         lastTimestamp = stroke.timestamp
-        return game.strike(.right,lateral:stroke.lateral,aim:stroke.aim,pace:stroke.pace)
+        if rewind && stroke.tick < game.tick {
+            // Never undo a settled point or any other accepted stroke.
+            guard var past = history.last(where: { $0.tick == stroke.tick }),
+                  past.point == game.point,
+                  past.strike(.right,lateral:stroke.lateral,aim:stroke.aim,pace:stroke.pace) else { return false }
+            while past.tick < game.tick {
+                let frame = past.step()
+                guard frame.point == game.point, !past.needsServe else { return false }
+            }
+            game = past
+            replayedHit = true
+        } else if !game.strike(.right,lateral:stroke.lateral,aim:stroke.aim,pace:stroke.pace) {
+            return false
+        }
+        history.removeAll(keepingCapacity:true)
+        return true
     }
 
     @discardableResult
     mutating func localStroke(lateral: Float, aim: Float, pace: Float) -> Bool {
-        connected && game.strike(.left,lateral:lateral,aim:aim,pace:pace)
+        guard connected && game.strike(.left,lateral:lateral,aim:aim,pace:pace) else { return false }
+        history.removeAll(keepingCapacity:true)
+        return true
+    }
+
+    /// Keep the last playable state while a right-side stroke can still
+    /// arrive. Never publish a tentative score or a repeated contact.
+    mutating func advanceForNetwork() -> LocalMatch.Snapshot? {
+        guard connected else { return nil }
+        if game.match.rally.receiverReadySide == .right && settlementWait < Self.historyTicks {
+            var candidate = game
+            if candidate.step().point != game.point {
+                settlementWait += 1
+                return nil
+            }
+        }
+        settlementWait = 0
+        return advance()
     }
 
     mutating func advance() -> LocalMatch.Snapshot {
         guard connected else { return game.snapshot }
         if game.needsServe { game.serve() }
-        return game.step()
+        history.append(game)
+        if history.count>Self.historyTicks { history.removeFirst() }
+        var frame = game.step()
+        if replayedHit {
+            frame.events.insert("hit-right",at:0)
+            replayedHit = false
+        }
+        return frame
     }
 }
 

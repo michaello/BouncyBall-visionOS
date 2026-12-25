@@ -97,7 +97,7 @@ final class Peers {
                state.point%4 != 3, let input = replica.stroke(lateral:state.position.z,aim:-0.14,pace:1,
                                                               now:ProcessInfo.processInfo.systemUptime) {
                 var obsolete = input
-                obsolete.tick -= 30
+                obsolete.tick -= MatchAuthority.historyTicks+1
                 send(.stroke(obsolete))
                 send(.stroke(input))
                 send(.stroke(input))
