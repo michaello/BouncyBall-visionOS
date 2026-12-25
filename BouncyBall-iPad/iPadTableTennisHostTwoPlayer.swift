@@ -1,11 +1,12 @@
 #if !os(visionOS)
 import Foundation
+import BouncyBallCore
 import RealityKit
 import simd
 
 extension iPadTableTennisHostModel {
-    private var twoPlayerServeX: Float { Self.tableLength * 0.21 }
-    private var twoPlayerPaddleX: Float { Self.tableLength * 0.29 }
+    private var twoPlayerServeX: Float { Self.tableLength * 0.5 + 0.13 }
+    private var twoPlayerPaddleX: Float { Self.tableLength * 0.5 + 0.08 }
 
     func startTwoPlayerRally(servingRight: Bool? = nil) {
         if isReplayingRally {
@@ -20,7 +21,7 @@ extension iPadTableTennisHostModel {
         contactCount = 0
         let direction: Float = twoPlayerServingRight ? -1 : 1
         let startX = twoPlayerServingRight ? twoPlayerServeX : -twoPlayerServeX
-        let start = SIMD3<Float>(startX, activeBallRadius + 0.30, Float.random(in: -0.16...0.16))
+        let start = SIMD3<Float>(startX, 0.34, Float.random(in: -0.30...(-0.06)))
         let spin = SIMD3<Float>(direction * 14, Float.random(in: -4...4), 5)
         // the serve is planned by simulating the real physics so it clears the net,
         // lands in, and arrives at the receiver paddle at a hittable height
@@ -36,49 +37,89 @@ extension iPadTableTennisHostModel {
             paceScale: Float.random(in: 0.92...1.18)
         )
         let velocity = plan?.velocity ?? scaledLaunchVelocity(SIMD3<Float>(direction * 1.30, 1.90, Float.random(in: -0.10...0.10)))
+        if gameplay.selectedMode == .arcadeMatch {
+            recordGameplayFeed(
+                from: twoPlayerServingRight ? .right : .left,
+                velocity: velocity,
+                spin: spin
+            )
+        }
+        // a real serve is a toss and a strike at the server's paddle, not a ball
+        // materializing mid-flight. the ball goes up now, the planned velocity is
+        // applied at the strike time
         simulation = TableTennisPhysicsController(
             configuration: activeTablePhysicsConfiguration,
             position: start,
-            velocity: velocity,
-            angularVelocity: spin
+            velocity: SIMD3<Float>(0, 1.9, 0),
+            angularVelocity: .zero
         )
-        status = twoPlayerServingRight ? "Right serve" : "Left serve"
-        lastContact = "Serve"
+        status = twoPlayerServingRight ? "Right toss" : "Left toss"
+        lastContact = "Toss"
         opponentPaddleEntity?.isEnabled = true
-        assessCurrentShot(forwardX: direction)
-        beginRallyRecording(label: "Serve")
         resetTwoPlayerAI(now: Date().timeIntervalSinceReferenceDate)
-        if let plan {
-            injectTwoPlayerIntercept(for: twoPlayerServingRight ? .left : .right, plan: plan)
-        }
+        pendingTwoPlayerServeStrike = PendingTwoPlayerServeStrike(
+            servingRight: twoPlayerServingRight,
+            velocity: velocity,
+            spin: spin,
+            plan: plan,
+            strikeAt: Date().timeIntervalSinceReferenceDate + 0.36
+        )
         updateTwoPlayerPaddle(.left, with: leftTwoPlayerAIConfiguration)
         updateTwoPlayerPaddle(.right, with: rightTwoPlayerAIConfiguration)
         syncBall()
     }
 
+    private func resolveTwoPlayerServeStrike(now: TimeInterval) {
+        guard let pending = pendingTwoPlayerServeStrike, now >= pending.strikeAt else { return }
+        pendingTwoPlayerServeStrike = nil
+        let direction: Float = pending.servingRight ? -1 : 1
+        simulation.velocity = pending.velocity
+        simulation.angularVelocity = pending.spin
+        simulation.isStopped = false
+        simulation.restFrames = 0
+        simulation.isMovingUp = pending.velocity.y > 0
+        simulation.currentPeakCenterY = simulation.position.y
+        status = pending.servingRight ? "Right serve" : "Left serve"
+        lastContact = "Serve"
+        assessCurrentShot(forwardX: direction)
+        beginRallyRecording(label: "Serve")
+        if let plan = pending.plan {
+            injectTwoPlayerIntercept(for: pending.servingRight ? .left : .right, plan: plan)
+        }
+    }
+
     func updateTwoPlayerRally(now: TimeInterval) {
-        guard inputMode == .twoPlayer else { return }
+        guard inputMode == .twoPlayer || inputMode == .phone else { return }
+        guard !gameplay.isPlayground else { return }
+        resolveTwoPlayerServeStrike(now: now)
+        if inputMode == .phone {
+            let rightShot = updateTwoPlayerSide(.right, now: now)
+            guard !paused, !isReplayingRally, let rightShot else { return }
+            applyTwoPlayerHit(from: .right, shot: rightShot, now: now)
+            return
+        }
         let leftShot = updateTwoPlayerSide(.left, now: now)
         let rightShot = updateTwoPlayerSide(.right, now: now)
         guard !paused else { return }
         // during replay the paddles keep tracking the ball but the recorded shots drive it
         guard !isReplayingRally else { return }
         if let leftShot {
-            applyTwoPlayerHit(from: .left, shot: leftShot)
+            applyTwoPlayerHit(from: .left, shot: leftShot, now: now)
         } else if let rightShot {
-            applyTwoPlayerHit(from: .right, shot: rightShot)
+            applyTwoPlayerHit(from: .right, shot: rightShot, now: now)
         }
     }
 
     func handleTwoPlayerOutIfNeeded() {
-        guard inputMode == .twoPlayer, !isReplayingRally else { return }
+        guard inputMode == .twoPlayer || inputMode == .phone, !isReplayingRally else { return }
+        guard !gameplay.isPlayground else { return }
         let rightOut = simulation.position.x > Self.tableLength * 0.66
         let leftOut = simulation.position.x < -Self.tableLength * 0.66
-        let stoppedOnGround = simulation.isStopped && simulation.position.y <= activeBallRadius + 0.02
-        let deadGroundBounce = lastContact == TableTennisPhysicsController.SurfaceKind.ground.rawValue &&
+        let stoppedOnFloor = simulation.isStopped && simulation.floorBounceCount > 0
+        let deadFloorBounce = lastContact == TableTennisPhysicsController.SurfaceKind.floor.rawValue &&
             length(simulation.velocity) < 0.18 &&
-            simulation.position.y <= activeBallRadius + 0.05
-        let dropped = simulation.position.y < -0.25 || stoppedOnGround || deadGroundBounce
+            simulation.position.y <= -0.76 + activeBallRadius + 0.05
+        let dropped = simulation.position.y < -0.25 || stoppedOnFloor || deadFloorBounce
         guard rightOut || leftOut || dropped else { return }
 
         if rightOut || (dropped && simulation.position.x > 0) {
@@ -110,25 +151,54 @@ extension iPadTableTennisHostModel {
     }
 
     private func twoPlayerAIConfiguration(for side: TableTennisSimulatedPlayerSide) -> TableTennisSimulatedPlayerConfiguration {
-        TableTennisSimulatedPlayerConfiguration(
+        let opponentUsesPersonality = side == .right && inputMode == .phone
+        let movementScale: Float
+        let reactionDelay: ClosedRange<Float>
+        let aimError: ClosedRange<Float>
+        let shotSpeed: ClosedRange<Float>
+        if opponentUsesPersonality {
+            switch gameplay.selectedAI {
+            case .coach:
+                movementScale = 0.82
+                reactionDelay = 0.34...0.56
+                aimError = -0.12...0.12
+                shotSpeed = 2.45...3.05
+            case .trickster:
+                movementScale = 0.94
+                reactionDelay = 0.25...0.46
+                aimError = -0.18...0.18
+                shotSpeed = 2.30...3.55
+            case .rival:
+                movementScale = 1.12
+                reactionDelay = 0.16...0.31
+                aimError = -0.045...0.045
+                shotSpeed = 3.05...3.75
+            }
+        } else {
+            movementScale = 1
+            reactionDelay = 0.12...0.26
+            aimError = -0.06...0.06
+            shotSpeed = 2.75...3.45
+        }
+        return TableTennisSimulatedPlayerConfiguration(
             paddleX: side == .left ? -twoPlayerPaddleX : twoPlayerPaddleX,
             neutralY: 0.43,
             neutralZ: 0,
-            minY: 0.34,
+            minY: 0.02,
             maxY: 0.86,
             minZ: -Self.tableWidth * 0.42,
             maxZ: Self.tableWidth * 0.42,
             paddleCenterYOffset: 0.02,
             fixedTimeStep: Self.fixedTimeStep,
-            maxXSpeed: 0.86,
-            maxYSpeed: 1.45,
-            maxZSpeed: 1.42,
+            maxXSpeed: 1.05 * movementScale,
+            maxYSpeed: 1.45 * movementScale,
+            maxZSpeed: 2.00 * movementScale,
             readyYJitter: -0.035...0.045,
             readyZJitter: -0.11...0.11,
             readyDepthJitter: -0.05...0.10,
             planDepthJitter: -0.08...0.14,
-            movementSpeedScale: 0.48...1.02,
-            reactionDelay: 0.12...0.26,
+            movementSpeedScale: 0.60...1.05,
+            reactionDelay: reactionDelay,
             backswingDepth: 0.10...0.17,
             backswingDuration: 0.16,
             swingDuration: 0.23,
@@ -139,12 +209,13 @@ extension iPadTableTennisHostModel {
             paddleFaceContactDistance: activeBallRadius + 0.085,
             paddleBladeHalfHeight: 0.180,
             paddleBladeHalfWidth: 0.185,
+            ballRadius: activeBallRadius,
             hitCooldown: 0.42,
             incomingVelocityThreshold: 0.22,
             maxPlanLeadTime: 1.35,
             followThroughDistance: 0.11,
-            aimErrorZ: -0.26...0.26,
-            shotSpeed: 2.75...3.45,
+            aimErrorZ: aimError,
+            shotSpeed: shotSpeed,
             shotLift: 0.52...0.66,
             spinXMagnitude: 14...24,
             spinY: -9...9,
@@ -189,7 +260,7 @@ extension iPadTableTennisHostModel {
         setTwoPlayerPaddle(side, position: configuration.readyPosition, phase: .ready, swingProgress: 0)
     }
 
-    private func applyTwoPlayerHit(from side: TableTennisSimulatedPlayerSide, shot: TableTennisSimulatedPlayerShot) {
+    private func applyTwoPlayerHit(from side: TableTennisSimulatedPlayerSide, shot: TableTennisSimulatedPlayerShot, now: TimeInterval = Date().timeIntervalSinceReferenceDate) {
         if side == .left {
             lastLeftSimHitTime = Date().timeIntervalSinceReferenceDate
         } else {
@@ -257,9 +328,24 @@ extension iPadTableTennisHostModel {
             status = label
             // give the receiver the planner's simulated arrival so slow lobs and
             // drops are timed correctly. mistake shots left the planned path, so
-            // their stale intercept is withheld
+            // a fresh arrival is simulated from the actual altered velocity - the
+            // receiver stays bounce-aware and the trajectory verdict stays exact
+            let receiver: TableTennisSimulatedPlayerSide = side == .left ? .right : .left
             if let plan, !isMistake {
-                injectTwoPlayerIntercept(for: side == .left ? .right : .left, plan: plan)
+                injectTwoPlayerIntercept(for: receiver, plan: plan, now: now)
+            } else if let arrival = TableTennisRallyPlanner.simulateArrival(
+                configuration: activeTablePhysicsConfiguration,
+                start: simulation.position,
+                velocity: simulation.velocity,
+                spin: simulation.angularVelocity,
+                receiverPlaneX: receiver == .left ? -twoPlayerPaddleX : twoPlayerPaddleX
+            ) {
+                let configuration = twoPlayerAIConfiguration(for: receiver)
+                if receiver == .left {
+                    leftTwoPlayerAI.applyExternalIntercept(side: .left, position: arrival.position, velocity: arrival.velocity, contactAt: now + TimeInterval(arrival.time), now: now, configuration: configuration)
+                } else {
+                    rightTwoPlayerAI.applyExternalIntercept(side: .right, position: arrival.position, velocity: arrival.velocity, contactAt: now + TimeInterval(arrival.time), now: now, configuration: configuration)
+                }
             }
         } else {
             // planner found no landing shot from this contact. fall back to the old heuristic
@@ -274,7 +360,7 @@ extension iPadTableTennisHostModel {
                 label: label
             )
         }
-        assessCurrentShot(forwardX: side.forwardX)
+        assessCurrentShot(forwardX: side.forwardX, now: now)
         appendRallyShot(label: label)
         trackingLog.appendEvent(
             mode: inputMode.rawValue,
@@ -298,7 +384,8 @@ extension iPadTableTennisHostModel {
     // the paddles are physical to the ball: a ball that reaches a blade without a
     // proper swing deflects off the rubber instead of flying through the paddle
     func resolveTwoPlayerPaddleBlocks(previousPosition: SIMD3<Float>) {
-        guard inputMode == .twoPlayer, !isReplayingRally else { return }
+        guard inputMode == .twoPlayer || inputMode == .phone, !isReplayingRally else { return }
+        guard !gameplay.isPlayground else { return }
         for side in [TableTennisSimulatedPlayerSide.left, .right] {
             let paddle = side == .left ? paddleEntity : opponentPaddleEntity
             guard let paddlePosition = paddle?.position else { continue }
@@ -331,35 +418,69 @@ extension iPadTableTennisHostModel {
         }
     }
 
-    private func injectTwoPlayerIntercept(for receiver: TableTennisSimulatedPlayerSide, plan: TableTennisShotPlan) {
+    private func injectTwoPlayerIntercept(for receiver: TableTennisSimulatedPlayerSide, plan: TableTennisShotPlan, now: TimeInterval = Date().timeIntervalSinceReferenceDate) {
         guard let arrivalPosition = plan.arrivalPosition, let arrivalTime = plan.arrivalTime else { return }
-        let now = Date().timeIntervalSinceReferenceDate
         let configuration = twoPlayerAIConfiguration(for: receiver)
         let contactAt = now + TimeInterval(arrivalTime)
         if receiver == .left {
-            leftTwoPlayerAI.applyExternalIntercept(side: .left, position: arrivalPosition, contactAt: contactAt, now: now, configuration: configuration)
+            leftTwoPlayerAI.applyExternalIntercept(side: .left, position: arrivalPosition, velocity: plan.arrivalVelocity, contactAt: contactAt, now: now, configuration: configuration)
         } else {
-            rightTwoPlayerAI.applyExternalIntercept(side: .right, position: arrivalPosition, contactAt: contactAt, now: now, configuration: configuration)
+            rightTwoPlayerAI.applyExternalIntercept(side: .right, position: arrivalPosition, velocity: plan.arrivalVelocity, contactAt: contactAt, now: now, configuration: configuration)
         }
     }
 
-    // forward-simulates the shot just applied so the projected trajectory can show
-    // blue for a shot the receiver will return and red for one that ends the point.
-    // the reach values mirror the two-player AI paddle: center travel minY...maxY
-    // plus the blade half height, lateral travel plus the blade half width
-    private func assessCurrentShot(forwardX: Float) {
-        let verdict = TableTennisRallyPlanner.assessReturnable(
-            configuration: activeTablePhysicsConfiguration,
-            start: simulation.position,
-            velocity: simulation.velocity,
-            spin: simulation.angularVelocity,
-            receiverPlaneX: forwardX * twoPlayerPaddleX,
-            reachYRange: 0.17...1.02,
-            maxReachZ: 0.80,
-            minArrivalSpeedX: 0.45
+    // verdict for the shot now in flight: replay the actual receiving AI (a value
+    // copy, injection already applied) against the simulated flight and see
+    // whether its swing really connects. blue means the ball comes back, red
+    // means this shot ends the point
+    private func assessCurrentShot(forwardX: Float, now: TimeInterval = Date().timeIntervalSinceReferenceDate) {
+        let receiver: TableTennisSimulatedPlayerSide = forwardX > 0 ? .right : .left
+        let configuration = twoPlayerAIConfiguration(for: receiver)
+        var ball = simulation
+        var ai = receiver == .left ? leftTwoPlayerAI : rightTwoPlayerAI
+        var paddle = twoPlayerPaddleEntity(for: receiver)?.position ?? configuration.readyPosition
+        let receiverSign: Float = receiver == .left ? -1 : 1
+        var bounces = 0
+        var contact: SIMD3<Float>?
+        var contactSpeedX: Float = 0
+        var simTime = now
+        let dt = Self.fixedTimeStep
+        for _ in 0..<Int(3.0 / dt) {
+            simTime += TimeInterval(dt)
+            let update = ai.update(
+                side: receiver,
+                ballPosition: ball.position,
+                ballVelocity: ball.velocity,
+                paddlePosition: paddle,
+                now: simTime,
+                configuration: configuration
+            )
+            paddle = update.position
+            // like the live loop, a swing only counts once the ball has bounced on
+            // the receiver side. an early swing still spends the AI's cooldown
+            if update.shot != nil, bounces >= 1 {
+                contact = ball.position
+                contactSpeedX = abs(ball.velocity.x)
+                break
+            }
+            let events = ball.step(dt: dt)
+            if events.contacts.contains(where: { $0.kind == .ground || $0.kind == .table || $0.kind == .edge }) {
+                if ball.position.x * receiverSign > 0 {
+                    bounces += 1
+                    if bounces >= 2 { break }
+                } else {
+                    break
+                }
+            }
+            if events.didStop { break }
+        }
+        projectedShotSucceeds = contact != nil
+        lastShotVerdict = TableTennisRallyPlanner.ReturnableVerdict(
+            returnable: contact != nil,
+            reason: contact != nil ? "replay" : "noContact",
+            arrival: contact,
+            arrivalSpeedX: contact != nil ? contactSpeedX : nil
         )
-        projectedShotSucceeds = verdict.returnable
-        lastShotVerdict = verdict
     }
 
     private func setTwoPlayerPaddle(
@@ -417,7 +538,16 @@ extension iPadTableTennisHostModel {
             xOffset = side.forwardX * 0.04
             yOffset = 0.02
         }
-        return simulation.position + SIMD3<Float>(xOffset, yOffset, 0)
+        // keep the look direction mostly level and always across the table.
+        // aiming straight at a ball right under the blade flips the face sideways
+        var toBall = simulation.position + SIMD3<Float>(xOffset, yOffset, 0) - position
+        toBall.y = max(-0.30, min(toBall.y, 0.30))
+        if side == .left {
+            toBall.x = max(toBall.x, 0.30)
+        } else {
+            toBall.x = min(toBall.x, -0.30)
+        }
+        return position + toBall
     }
 
     private func twoPlayerPaddleLocalRotation(

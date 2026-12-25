@@ -15,11 +15,64 @@ extension TableTennisPhysicsController {
         return gravity + drag + magnus
     }
 
+    // Between crossings of box planes the closest feature is fixed. Its
+    // squared distance along the segment is quadratic, even at a corner.
+    func tableContact(_ start: SIMD3<Float>, _ end: SIMD3<Float>, _ x: Float, _ z: Float) -> CollisionCandidate? {
+        let top = configuration.tableSurfaceY
+        let r = configuration.radius
+        let lower = SIMD3<Float>(-x, top - 0.025, -z)
+        let upper = SIMD3<Float>(x, top, z)
+        if min(start.y, end.y) > top + r || max(start.y, end.y) < lower.y - r { return nil }
+        let travel = end - start
+        var cuts: [Float] = [0, 1]
+        for axis in 0..<3 where travel[axis] != 0 {
+            for limit in [lower[axis], upper[axis]] {
+                let t = (limit - start[axis]) / travel[axis]
+                if t > 0 && t < 1 { cuts.append(t) }
+            }
+        }
+        cuts.sort()
+        for (a, b) in zip(cuts, cuts.dropFirst()) where a < b {
+            let middle = start + travel * ((a + b) / 2)
+            let offset = middle - simd_clamp(middle, lower, upper)
+            var rate = travel
+            for axis in 0..<3 where offset[axis] == 0 { rate[axis] = 0 }
+            let initial = offset - rate * ((b - a) / 2)
+            let approach = -dot(initial, rate)
+            guard approach > 0 else { continue }
+            let c = length_squared(initial) - r*r
+            let discriminant = approach*approach - length_squared(rate)*c
+            guard discriminant > 0, c > -0.000001 else { continue }
+            let dt = max(0, c / (approach + sqrt(discriminant)))
+            guard dt <= b - a else { continue }
+            let normal = normalize(initial + rate * dt)
+            let kind: SurfaceKind = normal.y <= 0 ? .side : (normal.x == 0 && normal.z == 0 ? .table : .edge)
+            return CollisionCandidate(fraction: a + dt, normal: normal, kind: kind)
+        }
+        return nil
+    }
+
     func earliestCollision(from start: SIMD3<Float>, to end: SIMD3<Float>) -> CollisionCandidate? {
         var candidates: [CollisionCandidate] = []
         let radius = configuration.radius
 
-        if start.y > radius && end.y <= radius {
+        if let tableHalfLength = configuration.tableHalfLength,
+           let tableHalfWidth = configuration.tableHalfWidth {
+            if let hit = tableContact(start, end, tableHalfLength, tableHalfWidth) {
+                candidates.append(hit)
+            }
+
+            if let floorY = configuration.floorY {
+                let floorCenterY = floorY + radius
+                if start.y > floorCenterY && end.y <= floorCenterY {
+                    candidates.append(.init(
+                        fraction: fraction(start: start.y, end: end.y, limit: floorCenterY),
+                        normal: SIMD3<Float>(0, 1, 0),
+                        kind: .floor
+                    ))
+                }
+            }
+        } else if start.y > radius && end.y <= radius {
             candidates.append(.init(
                 fraction: fraction(start: start.y, end: end.y, limit: radius),
                 normal: SIMD3<Float>(0, 1, 0),
@@ -54,6 +107,23 @@ extension TableTennisPhysicsController {
                     fraction: fraction(start: start.z, end: end.z, limit: -maxCenter),
                     normal: SIMD3<Float>(0, 0, 1),
                     kind: .wallZ
+                ))
+            }
+        }
+
+        if let wallX = configuration.practiceWallX {
+            let wallCenterX = wallX >= 0 ? wallX - radius : wallX + radius
+            if wallX >= 0, start.x < wallCenterX, end.x >= wallCenterX {
+                candidates.append(.init(
+                    fraction: fraction(start: start.x, end: end.x, limit: wallCenterX),
+                    normal: SIMD3<Float>(-1, 0, 0),
+                    kind: .practiceWall
+                ))
+            } else if wallX < 0, start.x > wallCenterX, end.x <= wallCenterX {
+                candidates.append(.init(
+                    fraction: fraction(start: start.x, end: end.x, limit: wallCenterX),
+                    normal: SIMD3<Float>(1, 0, 0),
+                    kind: .practiceWall
                 ))
             }
         }

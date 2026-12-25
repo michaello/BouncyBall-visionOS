@@ -21,13 +21,16 @@ extension TableTennisExperienceModel {
             let resource: AudioBufferResource?
             var extraGain: Double = 0
             switch contact.kind {
-            case .table:
+            case .table, .side:
                 resource = tableBounceAudioResource
             case .floor:
                 resource = tableBounceAudioResource
                 extraGain = -9
             case .net:
                 resource = netHitAudioResource
+            case .wall:
+                resource = tableBounceAudioResource
+                extraGain = -2
             }
             playBallAudio(resource, impactSpeed: contact.impactSpeed, extraGain: extraGain, throttleKey: contact.kind.label, now: now)
         }

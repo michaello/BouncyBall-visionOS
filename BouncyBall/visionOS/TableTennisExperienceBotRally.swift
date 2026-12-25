@@ -10,13 +10,12 @@ import simd
 extension TableTennisExperienceModel {
     func applyAutoReturn(from hitter: RallySide, now: TimeInterval, plannedShot: TableTennisSimulatedPlayerShot? = nil) {
         let profile = botProficiency.profile
-        let shotError = rollBotShotError(profile: profile)
+        let shotError = takePendingBotShotError(for: hitter)
         let position = simulation.position
 
         if shotError == .miss {
             lastAutoHitTime = now
             rallyStatus = "\(hitter.label) missed"
-            showPaddleProxy(direction: SIMD3<Float>(hitter.forwardX, 0.26, randomFloat(-0.22...0.22)))
             logRally("bot_miss side=\(hitter.label) proficiency=\(botProficiency.rawValue) ball=\(position.x),\(position.y),\(position.z)")
             return
         }
@@ -92,13 +91,107 @@ extension TableTennisExperienceModel {
         logRally("hit side=\(hitter.label) style=\(style) proficiency=\(botProficiency.rawValue) target=\(target.x),\(target.z) speed=\(speed) velocity=\(returnVelocity.x),\(returnVelocity.y),\(returnVelocity.z)")
         if paddleMode.usesHandMatchFlow && !autoRally && hitter == .right {
             showBotReturnPaddle(from: hitter, direction: returnVelocity)
-            applyHit(direction: returnVelocity, speed: speed, spin: spin, contactLabel: rallyStatus, showsPaddleProxy: false)
+            applyHit(
+                direction: returnVelocity,
+                speed: speed,
+                spin: spin,
+                contactLabel: rallyStatus,
+                showsPaddleProxy: false,
+                appliesSpeedScale: false
+            )
         } else {
-            applyHit(direction: returnVelocity, speed: speed, spin: spin, contactLabel: rallyStatus, showsPaddleProxy: false)
+            applyHit(
+                direction: returnVelocity,
+                speed: speed,
+                spin: spin,
+                contactLabel: rallyStatus,
+                showsPaddleProxy: false,
+                appliesSpeedScale: false
+            )
         }
         if let courtPlan {
             injectReceiverIntercept(for: hitter.opponent, plan: courtPlan, now: now)
         }
+        assessProjectedShot(receiver: hitter.opponent)
+    }
+
+    // the receiver's deliberate error is rolled the moment the shot is applied,
+    // so the trajectory verdict can honestly include "the bot will whiff this one"
+    func takePendingBotShotError(for side: RallySide) -> BotShotError? {
+        if pendingBotShotErrorSide == side {
+            let error = pendingBotShotError
+            pendingBotShotError = nil
+            pendingBotShotErrorSide = nil
+            return error
+        }
+        return rollBotShotError(profile: botProficiency.profile)
+    }
+
+    // verdict for the shot now in flight: replay the actual receiving AI (a value
+    // copy, injection already applied) against the forward-simulated ball and see
+    // whether its swing really connects, then fold in the receiver's pre-rolled
+    // miss. blue means the ball is coming back, red means this shot ends the point
+    func assessProjectedShot(receiver: RallySide, now: TimeInterval = Date().timeIntervalSinceReferenceDate) {
+        let receiverIsBot = autoRally || receiver == .right
+        if receiverIsBot {
+            pendingBotShotError = rollBotShotError(profile: botProficiency.profile)
+            pendingBotShotErrorSide = receiver
+        } else {
+            pendingBotShotError = nil
+            pendingBotShotErrorSide = nil
+        }
+        let willWhiff = receiverIsBot && pendingBotShotError == .miss
+        let returns = simulateReceiverOutcome(receiver: receiver, now: now)
+        projectedShotReceiver = receiver
+        projectedShotSucceeds = returns && !willWhiff
+        logRally("shot_verdict receiver=\(receiver.label) verdict=\(projectedShotSucceeds == true ? "blue" : "red") returnable=\(returns) reason=replay whiff=\(willWhiff)")
+    }
+
+    private func simulateReceiverOutcome(receiver: RallySide, now: TimeInterval) -> Bool {
+        let offset = SIMD3<Float>(0, TableTennisMatchSimulation.tableHeight, 0)
+        let configuration = simulatedGamePlayerConfiguration(for: receiver)
+        let sharedSide = simulatedPlayerSide(for: receiver)
+        var ball = TableTennisPhysicsController(
+            configuration: plannerPhysicsConfiguration,
+            position: simulation.position - offset,
+            velocity: simulation.velocity,
+            angularVelocity: simulation.angularVelocity
+        )
+        var ai = receiver == .left ? leftSimulatedPlayerAI : rightSimulatedPlayerAI
+        var paddle = (receiver == .left ? leftIdlePaddleEntity : rightIdlePaddleEntity)?.position ?? configuration.readyPosition
+        let receiverSign: Float = receiver == .left ? -1 : 1
+        var bounces = 0
+        var simTime = now
+        let dt = fixedTimeStep
+        for _ in 0..<Int(3.0 / dt) {
+            simTime += TimeInterval(dt)
+            let update = ai.update(
+                side: sharedSide,
+                ballPosition: ball.position + offset,
+                ballVelocity: ball.velocity,
+                paddlePosition: paddle,
+                now: simTime,
+                configuration: configuration
+            )
+            paddle = clampedPaddlePositionAboveTable(update.position)
+            // like the live loop, a swing only counts once the ball has legally
+            // bounced on the receiver side. an early swing still spends the AI's
+            // cooldown, exactly as it would live
+            if update.shot != nil, bounces >= 1 {
+                return true
+            }
+            let events = ball.step(dt: dt)
+            if events.contacts.contains(where: { $0.kind == .ground || $0.kind == .table || $0.kind == .edge }) {
+                if ball.position.x * receiverSign > 0 {
+                    bounces += 1
+                    if bounces >= 2 { return false }
+                } else {
+                    return false
+                }
+            }
+            if events.didStop { return false }
+        }
+        return false
     }
 
     // the bot paddles are physical to the ball: a ball that reaches a blade without
@@ -140,9 +233,9 @@ extension TableTennisExperienceModel {
         let contactAt = now + TimeInterval(arrivalTime)
         switch receiver {
         case .left:
-            leftSimulatedPlayerAI.applyExternalIntercept(side: .left, position: scenePosition, contactAt: contactAt, now: now, configuration: configuration)
+            leftSimulatedPlayerAI.applyExternalIntercept(side: .left, position: scenePosition, velocity: plan.arrivalVelocity, contactAt: contactAt, now: now, configuration: configuration)
         case .right:
-            rightSimulatedPlayerAI.applyExternalIntercept(side: .right, position: scenePosition, contactAt: contactAt, now: now, configuration: configuration)
+            rightSimulatedPlayerAI.applyExternalIntercept(side: .right, position: scenePosition, velocity: plan.arrivalVelocity, contactAt: contactAt, now: now, configuration: configuration)
         }
     }
 
@@ -156,7 +249,10 @@ extension TableTennisExperienceModel {
             netBaseY: 0,
             netHeight: TableTennisMatchSimulation.netHeight,
             netHalfWidth: TableTennisMatchSimulation.tableWidth * 0.5 + 0.04,
-            netHalfThickness: 0.009
+            netHalfThickness: 0.009,
+            tableHalfLength: TableTennisMatchSimulation.tableLength * 0.5,
+            tableHalfWidth: TableTennisMatchSimulation.tableWidth * 0.5,
+            floorY: -TableTennisMatchSimulation.tableHeight
         )
     }
 
@@ -175,6 +271,7 @@ extension TableTennisExperienceModel {
         rightSimulatedPlayerAI.applyExternalIntercept(
             side: .right,
             position: arrival.position + offset,
+            velocity: arrival.velocity,
             contactAt: now + TimeInterval(arrival.time),
             now: now,
             configuration: simulatedGamePlayerConfiguration(for: .right)
@@ -209,7 +306,9 @@ extension TableTennisExperienceModel {
         let paddle = hitter == .left ? leftIdlePaddleEntity : rightIdlePaddleEntity
         guard let paddle else { return }
         let normal = length(direction) > 0.0001 ? normalize(direction) : SIMD3<Float>(hitter.forwardX, 0, 0)
-        paddle.position = simulation.position - normal * 0.12 + SIMD3<Float>(0, 0.04, 0)
+        paddle.position = clampedPaddlePositionAboveTable(
+            simulation.position - normal * 0.12 + SIMD3<Float>(0, 0.04, 0)
+        )
         paddle.look(at: simulation.position, from: paddle.position, relativeTo: rootEntity)
         paddle.isEnabled = true
         if hitter == .right {
@@ -222,8 +321,13 @@ extension TableTennisExperienceModel {
     func resetSimulatedGamePlayers(now: TimeInterval = Date().timeIntervalSinceReferenceDate) {
         leftSimulatedPlayerAI.reset(side: .left, now: now, configuration: simulatedGamePlayerConfiguration(for: .left))
         rightSimulatedPlayerAI.reset(side: .right, now: now, configuration: simulatedGamePlayerConfiguration(for: .right))
-        setSimulatedGamePlayerPaddle(.left, position: simulatedGamePlayerConfiguration(for: .left).readyPosition, phase: .ready, swingProgress: 0)
-        setSimulatedGamePlayerPaddle(.right, position: simulatedGamePlayerConfiguration(for: .right).readyPosition, phase: .ready, swingProgress: 0)
+        // paddles keep their current spots and glide back to ready through the
+        // regular update path. snapping them to the ready position reads as a
+        // teleport after every point
+        let leftPosition = leftIdlePaddleEntity?.position ?? simulatedGamePlayerConfiguration(for: .left).readyPosition
+        let rightPosition = rightIdlePaddleEntity?.position ?? simulatedGamePlayerConfiguration(for: .right).readyPosition
+        setSimulatedGamePlayerPaddle(.left, position: leftPosition, phase: .ready, swingProgress: 0)
+        setSimulatedGamePlayerPaddle(.right, position: rightPosition, phase: .ready, swingProgress: 0)
     }
 
     func updateSimulatedGamePlayer(_ side: RallySide, now: TimeInterval) -> TableTennisSimulatedPlayerShot? {
@@ -263,8 +367,8 @@ extension TableTennisExperienceModel {
         return TableTennisSimulatedPlayerConfiguration(
             paddleX: sharedSide == .left ? -1.45 : 1.45,
             neutralY: TableTennisMatchSimulation.tableHeight + 0.46,
-            neutralZ: -0.56,
-            minY: TableTennisMatchSimulation.tableHeight + 0.16,
+            neutralZ: -0.26,
+            minY: minimumGameplayPaddleCenterY,
             maxY: TableTennisMatchSimulation.tableHeight + 0.90,
             minZ: -TableTennisMatchSimulation.tableWidth * 0.42,
             maxZ: TableTennisMatchSimulation.tableWidth * 0.42,
@@ -272,12 +376,12 @@ extension TableTennisExperienceModel {
             fixedTimeStep: fixedTimeStep,
             maxXSpeed: 1.08,
             maxYSpeed: 1.70,
-            maxZSpeed: 2.05,
+            maxZSpeed: 2.40,
             readyYJitter: -0.040...0.050,
             readyZJitter: -0.13...0.13,
             readyDepthJitter: -0.04...0.10,
             planDepthJitter: -0.07...0.12,
-            movementSpeedScale: 0.52...1.04,
+            movementSpeedScale: 0.62...1.06,
             reactionDelay: 0.12...0.28,
             backswingDepth: 0.12...0.20,
             backswingDuration: 0.16,
@@ -310,15 +414,17 @@ extension TableTennisExperienceModel {
     ) {
         let paddle = side == .left ? leftIdlePaddleEntity : rightIdlePaddleEntity
         guard let paddle else { return }
-        paddle.position = position
-        let faceTarget = simulatedGamePlayerPaddleFaceTarget(side, position: position, phase: phase, swingProgress: swingProgress)
-        paddle.look(at: faceTarget, from: position, relativeTo: rootEntity)
+        let safePosition = clampedPaddlePositionAboveTable(position)
+        paddle.position = safePosition
+        let faceTarget = simulatedGamePlayerPaddleFaceTarget(side, position: safePosition, phase: phase, swingProgress: swingProgress)
+        paddle.look(at: faceTarget, from: safePosition, relativeTo: rootEntity)
         paddle.orientation = paddle.orientation * simulatedGamePlayerPaddleLocalRotation(
             side,
-            position: position,
+            position: safePosition,
             phase: phase,
             swingProgress: swingProgress
         )
+        constrainPaddleAboveTable(paddle)
         if autoRally || side == .right {
             paddle.isEnabled = true
         }
@@ -359,7 +465,16 @@ extension TableTennisExperienceModel {
             xOffset = side.forwardX * 0.05
             yOffset = 0.02
         }
-        return simulation.position + SIMD3<Float>(xOffset, yOffset, 0)
+        // keep the look direction mostly level and always across the table.
+        // aiming straight at a ball right under the blade flips the face sideways
+        var toBall = simulation.position + SIMD3<Float>(xOffset, yOffset, 0) - position
+        toBall.y = max(-0.30, min(toBall.y, 0.30))
+        if side == .left {
+            toBall.x = max(toBall.x, 0.30)
+        } else {
+            toBall.x = min(toBall.x, -0.30)
+        }
+        return position + toBall
     }
 
     private func simulatedGamePlayerPaddleLocalRotation(

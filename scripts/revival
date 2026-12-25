@@ -101,6 +101,8 @@ def main():
     try:
         if item == 'builds':
             require(all(v['exit'] == 0 for v in builds().values()), 'build checks failed')
+        elif item == 'Q05':
+            boundaries()
         elif item == 'Q04':
             robot()
         elif item == 'Q03':
@@ -228,6 +230,27 @@ def controller(engine, source):
             files += sorted(map(str, Path('BouncyBall/Physics').glob('TableTennisPhysicsController*.swift')))
         require(not run(engine+'-compile', 'swiftc', '-O', *files, '-o', binary)['exit'], 'compile '+engine)
         require(not run(engine, binary, str(folder/'fixtures.json'), str(folder/(engine+'.json')))['exit'], engine)
+
+
+def boundaries():
+    import tempfile
+    work = ROOT/'artifacts/revival/work'
+    work.mkdir(parents=True, exist_ok=True)
+    physics = sorted(map(str,Path('BouncyBall/Physics').glob('TableTennisPhysicsController*.swift')))
+    with tempfile.TemporaryDirectory(dir=work) as directory:
+        for name, target in [('Edges',folder/'edges.json'),('Nets',folder)]:
+            binary = str(Path(directory)/name)
+            require(not run(name+'-compile','swiftc','-O','scripts/experiments/'+name+'.swift',
+                            *physics,'-o',binary)['exit'], name+' compile')
+            require(not run(name,binary,str(target))['exit'], name+' failed')
+    rows = json.loads((folder/'edges.json').read_text())
+    nets = json.loads((folder/'nets.json').read_text())
+    require(len(rows)==120 and all(row['valid'] for row in rows), 'incomplete edge trials')
+    require(len(json.loads((folder/'net-traces.json').read_text()))==144, 'net trial count')
+    require(all(nets[k]['trials']==48 and not nets[k]['repeatDifferences'] for k in
+                ['plane','analytic','cloth']), 'unstable nets')
+    save('metrics.json',dict(impacts=len(rows),nets=nets,thicknessM=.025,
+        decision='Retain analytic response. Cosmetic deformation independent of scoring. Cloth requires event coalescing.'))
 
 
 def robot():

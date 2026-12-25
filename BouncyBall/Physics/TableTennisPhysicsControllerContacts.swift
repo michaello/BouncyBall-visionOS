@@ -22,11 +22,23 @@ extension TableTennisPhysicsController {
             return contact
         }
 
+        if kind.isHorizontalSurface && impactSpeed < configuration.rollingImpactSpeed {
+            if normalSpeed < 0 {
+                velocity -= normalSpeed * normal
+            }
+            applyTangentialContact(normal: normal, surface: surface, impactSpeed: max(impactSpeed, 0.35))
+            velocity.y = 0
+            clampToSurface(normal: normal, kind: kind)
+            supportedSurface = kind
+            return contact
+        }
+
         if normalSpeed < 0 {
             let restitution = effectiveRestitution(surface: surface, impactSpeed: impactSpeed)
             velocity += -(1 + restitution) * normalSpeed * normal
         }
 
+        supportedSurface = nil
         applyTangentialContact(normal: normal, surface: surface, impactSpeed: impactSpeed)
         clampToSurface(normal: normal, kind: kind)
         return contact
@@ -36,7 +48,11 @@ extension TableTennisPhysicsController {
         switch kind {
         case .ground:
             configuration.ground
-        case .wallX, .wallZ:
+        case .table, .edge, .side:
+            configuration.table
+        case .floor:
+            configuration.floor
+        case .wallX, .wallZ, .practiceWall:
             configuration.wall
         case .net:
             configuration.net
@@ -85,6 +101,7 @@ extension TableTennisPhysicsController {
         // a tape graze barely touches the ball so spin survives. the mesh wraps around
         // the ball and strips most of it
         angularVelocity *= rollingOverTape ? netBlend(0.75, 0.55, t: speed01) : netBlend(0.30, 0.16, t: speed01)
+        supportedSurface = nil
         restFrames = 0
         isStopped = false
         isMovingUp = velocity.y > 0
@@ -135,19 +152,86 @@ extension TableTennisPhysicsController {
 
     mutating func clampToSurface(normal: SIMD3<Float>, kind: SurfaceKind) {
         let radius = configuration.radius
-        if kind == .net {
+        if kind == .edge || kind == .side,
+           let x = configuration.tableHalfLength, let z = configuration.tableHalfWidth {
+            let top = configuration.tableSurfaceY
+            let closest = simd_clamp(position, SIMD3(-x, top - 0.025, -z), SIMD3(x, top, z))
+            position = closest + normal * (radius + 0.000001)
+        } else if kind == .net {
             let offset = configuration.netHalfThickness + radius + 0.001
             position.x = configuration.netCenterX + normal.x * offset
         } else if normal.y > 0 {
-            position.y = max(position.y, radius)
+            position.y = max(position.y, supportCenterY(for: kind))
         } else if normal.x < 0 {
-            position.x = min(position.x, configuration.wallHalfExtent - radius)
+            let limit = kind == .practiceWall
+                ? (configuration.practiceWallX ?? configuration.wallHalfExtent) - radius
+                : configuration.wallHalfExtent - radius
+            position.x = min(position.x, limit)
         } else if normal.x > 0 {
-            position.x = max(position.x, -configuration.wallHalfExtent + radius)
+            let limit = kind == .practiceWall
+                ? (configuration.practiceWallX ?? -configuration.wallHalfExtent) + radius
+                : -configuration.wallHalfExtent + radius
+            position.x = max(position.x, limit)
         } else if normal.z < 0 {
             position.z = min(position.z, configuration.wallHalfExtent - radius)
         } else if normal.z > 0 {
             position.z = max(position.z, -configuration.wallHalfExtent + radius)
         }
+    }
+
+    mutating func stepSupportedMotion(kind: SurfaceKind, dt: Float) -> StepEvents {
+        var events = StepEvents()
+        let surface = surface(for: kind)
+
+        position.x += velocity.x * dt
+        position.z += velocity.z * dt
+        position.y = supportCenterY(for: kind)
+        velocity.x *= surface.rollingFriction
+        velocity.z *= surface.rollingFriction
+        velocity.y = 0
+        angularVelocity *= surface.rollingFriction
+        integrateOrientation(dt: dt)
+
+        if kind == .table && !isOverBoundedTable(position) {
+            supportedSurface = nil
+            restFrames = 0
+            velocity.y = -0.02
+            return events
+        }
+
+        let horizontalSpeed = length(SIMD2<Float>(velocity.x, velocity.z))
+        let resting = horizontalSpeed < configuration.stopLinearSpeed && length(angularVelocity) < configuration.stopAngularSpeed
+        restFrames = resting ? restFrames + 1 : 0
+        if restFrames >= configuration.settleFrameCount {
+            velocity = .zero
+            angularVelocity = .zero
+            isStopped = true
+            events.didStop = true
+        }
+        return events
+    }
+
+    func supportCenterY(for kind: SurfaceKind) -> Float {
+        switch kind {
+        case .table, .edge, .side:
+            configuration.tableSurfaceY + configuration.radius
+        case .floor:
+            (configuration.floorY ?? 0) + configuration.radius
+        default:
+            configuration.radius
+        }
+    }
+
+    func isOverBoundedTable(_ point: SIMD3<Float>) -> Bool {
+        guard let halfLength = configuration.tableHalfLength,
+              let halfWidth = configuration.tableHalfWidth else { return false }
+        return abs(point.x) <= halfLength &&
+            abs(point.z) <= halfWidth
+    }
+}
+
+private extension TableTennisPhysicsController.SurfaceKind {
+    var isHorizontalSurface: Bool {
+        self == .table || self == .floor
     }
 }
