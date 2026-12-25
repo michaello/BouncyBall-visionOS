@@ -62,9 +62,21 @@ extension TableTennisExperienceModel {
         appendHandTraceEvent(kind: "rally", status: rallyStatus, note: message)
     }
 
-    func resetSimulation(position: SIMD3<Float>, velocity: SIMD3<Float>, angularVelocity: SIMD3<Float>, contactLabel: String, startsPaused: Bool = false) {
+    func resetSimulation(
+        position: SIMD3<Float>,
+        velocity: SIMD3<Float>,
+        angularVelocity: SIMD3<Float>,
+        contactLabel: String,
+        startsPaused: Bool = false,
+        appliesSpeedScale: Bool = true
+    ) {
         simulation.setBallRadius(activeBallRadius)
-        simulation.reset(position: position, velocity: scaledLaunchVelocity(velocity), angularVelocity: angularVelocity)
+        lastMountedHandHitTestBallPosition = nil
+        simulation.reset(
+            position: position,
+            velocity: appliesSpeedScale ? scaledLaunchVelocity(velocity) : velocity,
+            angularVelocity: angularVelocity
+        )
         trajectorySamples.removeAll()
         trajectoryFrameCounter = 0
         lastContact = contactLabel
@@ -72,11 +84,21 @@ extension TableTennisExperienceModel {
         syncScene(events: .init())
     }
 
-    func applyHit(direction: SIMD3<Float>, speed: Float, spin: SIMD3<Float>, contactLabel: String, showsPaddleProxy: Bool = true) {
+    func applyHit(
+        direction: SIMD3<Float>,
+        speed: Float,
+        spin: SIMD3<Float>,
+        contactLabel: String,
+        showsPaddleProxy: Bool = true,
+        appliesSpeedScale: Bool = true
+    ) {
         pointAnnouncement = nil
         simulation.setBallRadius(activeBallRadius)
-        simulation.applyHandHit(direction: direction, speed: scaledHitSpeed(speed), spin: spin)
-        playPaddleHitAudio(speed: scaledHitSpeed(speed), now: Date().timeIntervalSinceReferenceDate)
+        let appliedSpeed = appliesSpeedScale ? scaledHitSpeed(speed) : speed
+        simulation.applyHandHit(direction: direction, speed: appliedSpeed, spin: spin)
+        let now = Date().timeIntervalSinceReferenceDate
+        playPaddleHitAudio(speed: appliedSpeed, now: now)
+        recordGameplayHit(direction: direction, speed: appliedSpeed, spin: spin, now: now)
         lastContact = contactLabel
         paused = false
         if showsPaddleProxy {

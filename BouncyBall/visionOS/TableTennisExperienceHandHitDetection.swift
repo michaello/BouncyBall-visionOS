@@ -150,9 +150,9 @@ extension TableTennisExperienceModel {
             paddleVelocity: mountedHandPaddleVelocity,
             faceNormal: outgoingNormal
         )
-        let physicsBlend: Float = 0.45
+        let physicsBlend = handAssist.physicsWeight
         let blendedVelocity = rawHitVelocity + (rebound.velocity - rawHitVelocity) * physicsBlend
-        let hitVelocity = clampVectorMagnitude(blendedVelocity, maxLength: 6.8)
+        let hitVelocity = handAssist == .realistic ? rebound.velocity : clampVectorMagnitude(blendedVelocity, maxLength: 6.8)
         let hitSpeed = length(hitVelocity)
         let assistSpin = SIMD3<Float>(
             -topSpin * 0.45 - swingEnergy * 5.5,
@@ -160,7 +160,7 @@ extension TableTennisExperienceModel {
             directionX * (7 + swingEnergy * 1.4)
         )
         let hitSpin = assistSpin + (rebound.angularVelocity - assistSpin) * physicsBlend
-        let boundedHitSpin = clampVectorMagnitude(hitSpin, maxLength: 140)
+        let boundedHitSpin = handAssist == .realistic ? rebound.angularVelocity : clampVectorMagnitude(hitSpin, maxLength: 140)
 
         lastMountedHandHitTime = now
         lastAutoHitter = .left
@@ -185,9 +185,10 @@ extension TableTennisExperienceModel {
         applyHit(
             direction: hitVelocity,
             speed: hitSpeed,
-            spin: boundedHitSpin,
+            spin: boundedHitSpin - simulation.angularVelocity,
             contactLabel: "Mounted hand",
-            showsPaddleProxy: false
+            showsPaddleProxy: false,
+            appliesSpeedScale: handAssist != .realistic
         )
         injectBotInterceptAfterHumanHit(now: now)
         appendHandTraceEvent(

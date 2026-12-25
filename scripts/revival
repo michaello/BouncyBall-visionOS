@@ -101,6 +101,8 @@ def main():
     try:
         if item == 'builds':
             require(all(v['exit'] == 0 for v in builds().values()), 'build checks failed')
+        elif item == 'Q12':
+            frame_loop()
         elif item == 'Q11':
             poses()
         elif item == 'Q10':
@@ -251,6 +253,45 @@ def previous(item):
             save('reference-'+item+'.json', dict(path=str(metrics),sha256=digest(metrics.read_bytes())))
             return file.parent
     raise ValueError('missing '+item)
+
+
+def frame_loop():
+    require(not run("trace-gates","python3","scripts/experiments/trace_gate.py")["exit"],"trace attribution")
+    import tempfile
+    from experiments import live
+    source = folder/'LiveDetector.swift'
+    source.write_text(live.generate())
+    work = ROOT/'artifacts/revival/work'
+    work.mkdir(parents=True,exist_ok=True)
+    with tempfile.TemporaryDirectory(dir=work) as directory:
+        binary = str(Path(directory)/'frame')
+        physics = sorted(map(str,Path('BouncyBall/Physics').glob('TableTennisPhysicsController*.swift')))
+        require(not run('compile','swiftc',str(source),'scripts/experiments/FrameLoop.swift',
+            'BouncyBall/Physics/PaddleSweep.swift',*physics,'-o',binary)['exit'],'compile frame loop')
+        require(not run('frame',binary,str(folder/'metrics.json'))['exit'],'contact mismatch')
+        scene = str(Path(directory)/'player')
+        files = ['scripts/experiments/'+s+'.swift' for s in ('Materials','Capture','StudioLight','PlayerView')]
+        require(not run('player-compile','swiftc','-D','PLAYER',*files,'-o',scene)['exit'],'compile P')
+        inputs = previous('Q07')
+        require(not run('player',scene,str(inputs),str(folder))['exit'],'P captures')
+        def pixels(path):
+            raw = subprocess.check_output(['ffmpeg','-v','error','-i',str(path),'-pix_fmt','gray','-f','rawvideo','-'])
+            require(len(raw)==720*540 and max(raw)-min(raw)>50,'blank or wrong dimensions')
+            return raw
+        control = pixels(inputs/'constant-player.png')
+        comparison = {}
+        for name in ('realistic','standard','arcade'):
+            frame = pixels(folder/(name+'-full.png'))
+            readings = dict(maeVsP=sum(abs(a-b) for a,b in zip(control,frame))/len(frame))
+            for feature in ('Ball','Paddle'):
+                hidden = pixels(folder/(name+'-no'+feature+'.png'))
+                changes = sum(abs(a-b)>16 for a,b in zip(hidden,frame))
+                require(changes>8,'missing '+feature)
+                readings[feature+'Pixels'] = changes
+            comparison[name] = readings
+        save('player.json',comparison)
+    metrics = json.loads((folder/'metrics.json').read_text())
+    require(metrics['trials']>=15 and not metrics['failures'] and not metrics['duplicates'],'frame trials')
 
 
 def poses():

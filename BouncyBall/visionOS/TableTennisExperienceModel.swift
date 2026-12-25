@@ -138,6 +138,7 @@ final class TableTennisExperienceModel {
     var guidedCaptureRecordedStepCount = 0
     var latestSnapshot: TableTennisSnapshot?
 
+    var handAssist = PaddleAssist.standard
     let displayScale: Float = 0.35
     let displayOffset = SIMD3<Float>(0, -0.50, 0)
     let displayRotation = simd_quatf(angle: Float.pi / 2, axis: SIMD3<Float>(0, 1, 0))

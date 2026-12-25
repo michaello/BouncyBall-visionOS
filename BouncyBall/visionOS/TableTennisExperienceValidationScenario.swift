@@ -99,34 +99,24 @@ extension TableTennisExperienceModel {
     }
 
     func runValidationNaturalHandContact() async {
-        guard let paddlePosition = mountedHandPaddlePosition else {
+        guard mountedHandPaddlePosition != nil else {
             appendValidationCheckpoint("naturalContactSkipped", note: "reason=noMountedHandPaddle")
             return
         }
 
-        let now = Date().timeIntervalSinceReferenceDate
-        setPaddleMode(.handController)
-        handTrackingSourceLabel = "Simulated hand"
-        handPaddleMounted = true
+        // Observe an ordinary feed and simulated swing. Forced smoke probes
+        // below remain separate and can never satisfy this checkpoint.
+        let wasAutomatic = simulatedHandAutoRally
         validationNaturalContactPending = true
         validationNaturalContactObserved = false
-        mountedHandPoseCountSinceNeutral = max(mountedHandPoseCountSinceNeutral, 12)
-        mountedHandHitArmedAt = min(mountedHandHitArmedAt, now - 0.05)
-        lastMountedHandHitTime = now - 1
-        mountedHandPaddleVelocity = SIMD3<Float>(1.20, 0.08, 0.05)
-        mountedHandPaddleAngularSpeed = max(mountedHandPaddleAngularSpeed, 1.8)
-        mountedHandPaddleFaceNormal = SIMD3<Float>(1, 0, 0)
-        previousMountedHandPaddlePosition = paddlePosition - SIMD3<Float>(0.040, 0, 0)
-        previousMountedHandPaddleOrientation = mountedHandPaddleOrientation
-        lastMountedHandHitTestBallPosition = paddlePosition - SIMD3<Float>(0.012, 0, 0)
-        resetSimulation(
-            position: paddlePosition + SIMD3<Float>(0.004, 0, 0),
-            velocity: SIMD3<Float>(-0.20, 0.02, 0),
-            angularVelocity: SIMD3<Float>(0, 6, 0),
-            contactLabel: "Validation natural contact"
-        )
+        simulatedHandAutoRally = true
         appendValidationCheckpoint("naturalContactCandidate")
-        await validationSleep(0.28)
+        serveHumanMatchFeed()
+        for _ in 0..<80 {
+            if validationNaturalContactObserved { break }
+            await validationSleep(0.025)
+        }
+        simulatedHandAutoRally = wasAutomatic
         let result = validationNaturalContactObserved ? "observed=true" : "observed=false"
         appendValidationCheckpoint("naturalContactComplete", note: result)
         validationNaturalContactPending = false
@@ -149,13 +139,13 @@ extension TableTennisExperienceModel {
         mountedHandPaddleFaceNormal = SIMD3<Float>(1, 0, 0)
         previousMountedHandPaddlePosition = paddlePosition - SIMD3<Float>(0.045, 0, 0)
         previousMountedHandPaddleOrientation = mountedHandPaddleOrientation
-        lastMountedHandHitTestBallPosition = paddlePosition - SIMD3<Float>(0.010, 0, 0)
         resetSimulation(
             position: paddlePosition + SIMD3<Float>(0.006, 0, 0),
             velocity: SIMD3<Float>(-0.22, 0.02, 0),
             angularVelocity: SIMD3<Float>(0, 7, 0),
             contactLabel: "Validation contact"
         )
+        lastMountedHandHitTestBallPosition = paddlePosition + SIMD3<Float>(0.080, 0, 0)
         appendValidationCheckpoint("forcedContactCandidate")
         detectMountedHandPaddleHit(now: now)
         appendValidationCheckpoint("forcedContactComplete")
@@ -177,13 +167,13 @@ extension TableTennisExperienceModel {
         mountedHandPaddleFaceNormal = SIMD3<Float>(1, 0, 0)
         previousMountedHandPaddlePosition = paddlePosition - SIMD3<Float>(0.020, 0, 0)
         previousMountedHandPaddleOrientation = mountedHandPaddleOrientation
-        lastMountedHandHitTestBallPosition = paddlePosition + SIMD3<Float>(0.46, 0, 0)
         resetSimulation(
             position: paddlePosition + SIMD3<Float>(0.46, 0, 0),
             velocity: SIMD3<Float>(-0.12, 0, 0),
             angularVelocity: .zero,
             contactLabel: "Validation reject"
         )
+        lastMountedHandHitTestBallPosition = paddlePosition + SIMD3<Float>(0.46, 0, 0)
         appendValidationCheckpoint("forcedRejectCandidate")
         detectMountedHandPaddleHit(now: now)
         appendValidationCheckpoint("forcedRejectComplete")

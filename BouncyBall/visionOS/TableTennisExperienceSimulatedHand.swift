@@ -150,15 +150,17 @@ extension TableTennisExperienceModel {
     }
 
     func setSimulatedHandInputEnabled(_ enabled: Bool) {
+        let starting = enabled && !simulatedHandInputEnabled
         simulatedHandInputEnabled = enabled
         if enabled {
             setPaddleMode(.handController)
             handTrackingSourceLabel = "Simulated hand"
             handTrackingStatus = "Simulated hand starting"
             simulatedHandPhaseStart = Date().timeIntervalSinceReferenceDate
-            // the simulated source never maps a neutral pose, so the hit detector's
-            // arming time would stay at .infinity and every swing would be rejected
-            mountedHandHitArmedAt = min(mountedHandHitArmedAt, Date().timeIntervalSinceReferenceDate)
+            if starting {
+                mountedHandPoseCountSinceNeutral = 0
+                mountedHandHitArmedAt = Date().timeIntervalSinceReferenceDate + 0.70
+            }
         } else {
             simulatedHandPhaseStart = nil
             simulatedHandSwingStart = nil

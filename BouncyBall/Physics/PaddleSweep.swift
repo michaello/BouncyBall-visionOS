@@ -1,5 +1,17 @@
 import simd
 
+enum PaddleAssist: String, CaseIterable {
+    case realistic, standard, arcade
+
+    var physicsWeight: Float {
+        switch self {
+        case .realistic: 1
+        case .standard: 0.45
+        case .arcade: 0.12
+        }
+    }
+}
+
 enum PaddleSweep {
     typealias Vector = SIMD3<Float>
 

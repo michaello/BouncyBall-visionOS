@@ -28,6 +28,17 @@ struct TableTennisPlayToolbar: View {
             Divider()
                 .frame(height: buttonSize * 0.64)
 
+            Menu {
+                Picker("Return assistance", selection: $model.handAssist) {
+                    ForEach(PaddleAssist.allCases, id: \.self) { level in
+                        Text(level.rawValue.capitalized).tag(level)
+                    }
+                }
+            } label: {
+                Image(systemName: "scope")
+            }
+            .accessibilityLabel("Return assistance")
+
             Text(model.botProficiency.shortLabel)
                 .font(.headline.monospacedDigit())
                 .frame(minWidth: 42)

@@ -345,21 +345,61 @@ def quality_from_trace(records, bad_records, trace_exists):
     return metrics, passed
 
 
+def contact_window(records, name):
+    # Bound the evidence by the app's synchronous checkpoint order. A skipped,
+    # repeated or interrupted probe cannot borrow a hit from a different probe.
+    boundaries = [(i, record.get("status")) for i, record in enumerate(records)
+                  if record.get("kind") == "validationCheckpoint"
+                  and record.get("status") in {name+"Candidate", name+"Complete", name+"Skipped"}]
+    if [status for _, status in boundaries] != [name+"Candidate", name+"Complete"]:
+        return [], {}
+    start, end = (i for i, _ in boundaries)
+    window = records[start+1:end]
+    if any(r.get("kind") in {"validationCheckpoint", "sessionStart", "sessionEnd"} for r in window):
+        return [], {}
+    return window, parse_note(records[end].get("note"))
+
+
+def applied_contact(window, natural=False):
+    expected = ["handHit", "handHitApplied"]
+    if natural:
+        expected.append("validationNaturalContact")
+    events = [r for r in window if r.get("kind") in {"handHit", "handHitApplied", "validationNaturalContact"}]
+    if [r["kind"] for r in events] != expected:
+        return False
+    sequence = events[0].get("sequence")
+    return (type(sequence) is int and sequence >= 0 and all(r.get("sequence") == sequence for r in events)
+            and events[0].get("source") == "Simulated hand" and events[1].get("isArmed") is True)
+
+
 def natural_contact_proof(records):
-    markers = [record for record in records if record.get("kind") == "validationNaturalContact"]
-    checkpoints = [record for record in records if record.get("kind") == "validationCheckpoint"]
-    complete = [record for record in checkpoints if record.get("status") == "naturalContactComplete"]
-    observed = any(parse_note(record.get("note")).get("observed") == "true" for record in complete)
-    applied = any(record.get("kind") == "handHitApplied" for record in records)
-    proof = {
-        "passed": bool(markers) and observed and applied,
+    window, complete = contact_window(records, "naturalContact")
+    markers = [record for record in window if record.get("kind") == "validationNaturalContact"]
+    observed = complete.get("observed") == "true"
+    provenance = parse_note(markers[0].get("note")).get("frameLoop") if len(markers) == 1 else None
+    return {
+        "passed": observed and provenance == "true" and markers[0].get("status") == "accepted"
+                  and applied_contact(window, natural=True),
         "naturalContactEvents": len(markers),
         "naturalContactCompleteObserved": observed,
-        "handHitAppliedEvents": sum(1 for record in records if record.get("kind") == "handHitApplied"),
-        "directDetectorUsed": False,
+        "handHitAppliedEvents": sum(1 for record in window if record.get("kind") == "handHitApplied"),
+        "directDetectorUsed": {"true": False, "false": True}.get(provenance),
         "events": markers[:5],
     }
-    return proof
+
+
+def forced_contact_proof(records):
+    contact, _ = contact_window(records, "forcedContact")
+    rejection, _ = contact_window(records, "forcedReject")
+    rejects = [r for r in rejection if r.get("kind") == "handHitReject"]
+    reasons = collections.Counter(r.get("hitRejectReason") or r.get("status") or "unknown" for r in rejects)
+    passed = (applied_contact(contact) and not any(r.get("kind") == "handHitReject" for r in contact)
+              and len(rejects) == 1 and "unknown" not in reasons
+              and not any(r.get("kind") in {"handHit", "handHitApplied", "validationNaturalContact"} for r in rejection))
+    return gate(passed, "forced contact and rejection recorded in their respective checkpoint windows", {
+        "hitCount": sum(r.get("kind") == "handHit" for r in contact),
+        "rejectCount": len(rejects), "rejectReasons": dict(reasons),
+    })
 
 
 def physics_metrics(records):
@@ -453,9 +493,7 @@ def analyze(args):
     checkpoint_statuses = {record.get("status") for record in checkpoints}
     checkpoint_notes = [parse_note(record.get("note")) for record in checkpoints]
     poses = [record for record in records if record.get("kind") == "handPose"]
-    hits = [record for record in records if record.get("kind") == "handHit"]
     rejects = [record for record in records if record.get("kind") == "handHitReject"]
-    reject_reasons = collections.Counter(record.get("hitRejectReason") or record.get("status") or "unknown" for record in rejects)
 
     trace_metrics, trace_passed = quality_from_trace(records, bad_records, trace_exists)
     natural = natural_contact_proof(records)
@@ -574,11 +612,7 @@ def analyze(args):
         ),
         "handStreamQuality": gate(trace_passed, "raw/hit/render streams are finite and within sampling thresholds", trace_metrics),
         "naturalContact": gate(natural["passed"], "natural simulated swing contact marker emitted from frame loop", natural),
-        "forcedCoverage": gate(
-            len(hits) > 0 and len(rejects) > 0 and bool(reject_reasons),
-            "forced hit and reject traces are present",
-            {"hitCount": len(hits), "rejectCount": len(rejects), "rejectReasons": dict(reject_reasons)},
-        ),
+        "forcedCoverage": forced_contact_proof(records),
         "physicsQuality": gate(
             physics["finite"]
             and physics["outOfBoundsCount"] == 0
