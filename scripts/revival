@@ -1,0 +1,204 @@
+#!/usr/bin/env python3
+"""Local evidence collection. Keep all inputs and build logs outside version control."""
+import argparse
+import copy
+from datetime import datetime, timezone
+import hashlib
+import json
+import os
+from pathlib import Path
+import plistlib
+import re
+import subprocess
+import sys
+
+ROOT = Path(__file__).resolve().parents[1]
+os.chdir(ROOT)
+DD = Path.home() / 'Library/Developer/Xcode/DerivedData/BouncyBall-Revival'
+SEED = 20261225
+
+
+def now():
+    return datetime.now(timezone.utc).isoformat()
+
+
+def digest(data):
+    return hashlib.sha256(data).hexdigest()
+
+
+def output(*cmd):
+    return subprocess.check_output(cmd).decode().strip()
+
+
+def save(name, data):
+    (folder / name).write_text(json.dumps(data, indent=2, sort_keys=True) + '\n')
+
+
+def require(condition, message):
+    if not condition:
+        raise ValueError(message)
+
+
+def run(name, *cmd):
+    path = folder / (name + '.log')
+    with path.open('xb') as log:
+        code = subprocess.call(cmd, stdout=log, stderr=subprocess.STDOUT)
+    data = path.read_bytes()
+    record = dict(command=list(cmd), exit=code, log=path.name, sha256=digest(data))
+    print(name, code, data.decode(errors='replace').strip().split('\n')[-1][:140], flush=True)
+    return record
+
+
+def builds():
+    results = {}
+    for name, cmd in [('schemes', 'xcodebuild -list -project BouncyBall.xcodeproj'),
+                      ('runtimes', 'xcrun simctl list runtimes'),
+                      ('devices', 'xcrun devicectl list devices')]:
+        results[name] = run(name, *cmd.split())
+    require(re.search(r'Schemes:.*?^ +BouncyBall$', (folder/'schemes.log').read_text(), re.M | re.S), 'scheme missing')
+    for platform, sdk, family, symbol in [('visionOS', 'xrsimulator', {7}, 'TableTennisAppView'),
+                                          ('iOS', 'iphonesimulator', {1, 2}, 'iPadTableTennisHostView')]:
+        result = results[sdk] = run(sdk, 'xcodebuild', '-project', 'BouncyBall.xcodeproj',
+            '-scheme', 'BouncyBall', '-configuration', 'Debug', '-destination',
+            f'generic/platform={platform} Simulator', '-derivedDataPath', str(DD), 'build')
+        if result['exit']:
+            continue
+        app = DD / f'Build/Products/Debug-{sdk}/BouncyBall.app'
+        info = plistlib.loads((app/'Info.plist').read_bytes())
+        binary = app / info['CFBundleExecutable']
+        code = next(app.glob('BouncyBall.debug.dylib'), binary)
+        result.update(product=str(app), families=info['UIDeviceFamily'], route=symbol,
+                      binarySHA256=digest(code.read_bytes()))
+        require(binary.stat().st_size and family <= set(info['UIDeviceFamily'])
+                and info['DTPlatformName'] == sdk and symbol.encode() in code.read_bytes(), str(result))
+        require(subprocess.call(['codesign', '--verify', str(app)]) == 0, 'invalid signature')
+    save('builds.json', results)
+    return results
+
+
+def main():
+    global folder
+    parser = argparse.ArgumentParser()
+    parser.add_argument('action', choices=['check', 'builds', 'matrix'])
+    parser.add_argument('item', nargs='?')
+    args = parser.parse_args()
+    require((args.action == 'check') == bool(args.item), 'check requires an item')
+    item = args.item or args.action
+    require(item in ('builds', 'matrix') or re.fullmatch('Q(0[1-9]|[12][0-9]|30)', item), 'invalid id')
+    folder = ROOT / 'artifacts/revival/results' / datetime.now(timezone.utc).strftime('%Y%m%dT%H%M%S%fZ') / item
+    folder.mkdir(parents=True)
+    print(folder, flush=True)
+    free = output('df', '-g', '/')
+    require(int(free.splitlines()[-1].split()[3]) >= 40, free)
+    paths = output('git', 'ls-files', '-co', '--exclude-standard', '--', 'BouncyBall*', 'Packages', 'scripts').splitlines()
+    sources = {p: digest(Path(p).read_bytes()) for p in sorted(set(paths)) if Path(p).is_file()}
+    save('sources.json', sources)
+    meta = dict(start=now(), item=item, seed=SEED, revision=output('git','rev-parse','HEAD'),
+                diff=digest(subprocess.check_output(['git','diff','--binary','HEAD'])),
+                sources=digest((folder/'sources.json').read_bytes()), model=output('sysctl','-n','hw.model'),
+                xcode=output('xcodebuild','-version'), swift=output('swift','--version'), disk=free, command=sys.argv)
+    save('run.json', meta)
+    try:
+        if item == 'builds':
+            require(all(v['exit'] == 0 for v in builds().values()), 'build checks failed')
+        elif item == 'Q01':
+            baseline(meta, sources)
+        else:
+            raise SystemExit('No check implemented for ' + item)
+        meta['passed'] = True
+        print(item, 'PASS')
+    finally:
+        meta['end'] = now()
+        save('run.json', meta)
+
+
+# Report chapters, archive tracks, evidence owners, unchanged control, intervention, rejection criterion
+DESIGN = """01,04,08 04,10 02,20,21 Swift native/Box3D/Jolt apex outside 22-24 cm at any site
+04,06,11 04 03,24 gravity drag median landing error >=30 mm
+04,06,11 04,05 04 translating rotating paddle any miss, duplicate or false hit
+04,06,11 04 03,24 zero-spin Magnus/decay wrong curvature or median angle error >=3 degrees
+04,06,11 04 05,24 flat-top rounded edge/net variants outside flat bounce or energy gain
+02,06 03,11 06,22,25 procedural folding frames mesh error >1 mm or hidden fallback
+02,05 02,03,11 07,22,25 basic mapped and graph materials missing binding or worse line contrast
+02,05 02,03,07,11 08,22,25 default lighting variants invalid atlas or larger contact gap
+06,09 06,07 09,25 compact scale sweep registration error >1 mm model space
+02,04,05,06 01,02,03,09,14 10,25 RealityKit Metal higher p95 frame cost at equal sharpness
+01,04,06,08,11 04,05,06 11,26 raw filtering increased matched pose error
+01,04,06,08,11 04,05,06 11,26 raw prediction stale reuse or worse reversal overshoot
+01,04,06,08,11 04,05,06 12,26 live contact gating blocks below 95 percent or false hits above 2 percent
+01,04,06,08,11 04,05,06 12,26 realistic assistance/grips ordinary contacts below 95 percent or smashes below 90 percent
+05,08 01,09 13,25 minute-two sustained load drift >15 percent or missed frames >=0.1 percent
+05,11 01,05,08,09 13,27 shared-clock event stages undetected skew or unmeasured onset
+04,07 04,10,13 14,23 Mac cross-device replay any settled state divergence
+04,08,11 04,13 15,28,29 offline live peers any disagreement in 100 points
+04,08,11 04,13 16 replication synchronization under loss any inconsistent settled point
+04,08,11 04,05,06,13 17,28,29,30 drag touch variants no authoritative return or failed reconnect
+00,06,07,08,09,11 06,07,14 18,23,30 wall bot/local first return >=30 s or five hits >=120 s
+00,06,07,08,09,11 06,07,14 18,30 guided unaided play below 80 percent unaided starts""".splitlines()
+
+
+def design():
+    rows = []
+    for i, line in enumerate(DESIGN, 1):
+        chapters, tracks, checks, control, test = line.split(' ', 4)
+        rows.append(dict(id=f'E{i:02}', chapters=chapters.split(','), tracks=tracks.split(','),
+                         evidence=['Q'+q for q in checks.split(',')], baseline=control, test=test,
+                         observation='pending focused trials'))
+    return rows
+
+
+def baseline(meta, sources):
+    files = [Path.home()/'stuff'/('visionos-game-'+s) for s in ('report.md','research.zip')]
+    inputs = {p.name: digest(p.read_bytes()) for p in files}
+    members = output('unzip','-Z1',str(files[1])).splitlines()
+    for row in design():
+        require(all('## '+c+'.' in files[0].read_text() for c in row['chapters']), 'report mismatch')
+        require(all(any('/track-'+t+'-' in m for m in members) for t in row['tracks']), 'archive mismatch')
+    assets = {k:v for k,v in sources.items() if '.rkassets/' in k or k.startswith('scripts/blender/')}
+    for name in ('AuthoredTable.usdc','AuthoredPaddle.usdc'):
+        path, = [Path(k) for k in assets if k.endswith('/'+name)]
+        (folder/name).write_bytes(path.read_bytes())
+    results = {}
+    for package in ('BouncyBallCore','RealityKitContent'):
+        results[package] = run(package, 'swift','test','--package-path','Packages/'+package)
+    results.update(builds())
+    expected = dict(run=meta.copy(), inputs=inputs, assets=assets, experiments=design(), results=results,
+                    limits='No headset or Vision XCTest evidence from generic builds. See Q23.',
+                    archive='40 mm 300 mm drop uses e=0.7 (147 mm reference). Not a regulation target.')
+    save('baseline.json', expected)
+
+    def validate(data):
+        require(len(data.get('experiments', [])) == 22 and data == expected, 'missing, stale or altered evidence')
+        for key, result in data['results'].items():
+            raw = (folder/result['log']).read_bytes()
+            require(raw.strip() and digest(raw) == result['sha256'], key)
+            if result['exit'] == 0:
+                if key in ('xrsimulator','iphonesimulator'):
+                    require(b'BUILD SUCCEEDED' in raw, key)
+                if key in ('RealityKitContent','BouncyBallCore'):
+                    require(re.search(rb'(?:Executed|with) [1-9]\d* tests?', raw), key)
+
+    validate(json.loads((folder/'baseline.json').read_text()))
+    controls = []
+    for name in ('missing row','stale','empty','fabricated'):
+        bad = copy.deepcopy(expected)
+        if name == 'missing row':
+            bad['experiments'].pop()
+        elif name == 'stale':
+            bad['run']['sources'] = 'old'
+        elif name == 'empty':
+            bad.clear()
+        else:
+            bad['results']['BouncyBallCore']['exit'] += 1
+        try:
+            validate(bad)
+        except ValueError:
+            controls.append(name)
+        else:
+            raise ValueError('accepted '+name)
+    save('rejections.json', controls)
+    print('22 experiments, rejected:', ', '.join(controls))
+
+
+if __name__ == '__main__':
+    main()
