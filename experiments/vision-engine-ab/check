@@ -1,0 +1,45 @@
+#!/usr/bin/env python3
+import sys,json,subprocess as sp,hashlib,argparse,math,re
+from pathlib import Path
+base=Path(__file__).parent
+args=argparse.ArgumentParser()
+args.add_argument('cmd',choices='fixture test reference verify-import package bench report validate'.split())
+args.add_argument('--run',required=True)
+args.add_argument('--engine',choices=['realitykit','unreal'])
+a=args.parse_args()
+if not re.fullmatch('[a-zA-Z0-9_-]+',a.run):sys.exit('invalid run')
+out=Path('artifacts/engine-ab')/a.run
+out.mkdir(parents=True,exist_ok=True)
+def run(*cmd):sp.run(list(map(str,cmd)),check=True)
+def digest(p):return hashlib.sha256(p.read_bytes()).hexdigest()
+def require(v,msg):
+    if not v:raise ValueError(msg)
+def rally(rows):
+    require(len(rows)==7200,'missing frames')
+    for i,r in enumerate(rows):
+        require(r['tick']==i and abs(r['t']-i/120)<1e-9,'bad timestamp')
+        for k in ('ball','paddle','spin','velocity','rotation'):
+            require(len(r[k])==(4 if k=='rotation' else 3) and all(map(math.isfinite,r[k])),'bad pose')
+        require(abs(math.hypot(*r['rotation'])-1)<1e-5,'rotation')
+    require({'hit-left','hit-right','edge','table','reset','serve-left'}<={e for r in rows for e in r['events']},'missing gameplay')
+def reject(fn,*values):
+    try:fn(*values)
+    except ValueError as e:print('rejected:',e)
+    else:raise RuntimeError('negative control accepted')
+fixture=out/'rally.jsonl'
+if a.cmd=='fixture':
+    run('bash',base/'fixture.sh',out)
+    rows=list(map(json.loads,fixture.read_text().splitlines()))
+    rally(rows)
+    reject(rally,rows[:-1])
+    rows[5]['t']=0
+    reject(rally,rows)
+    print('7200 verified frames at 120 Hz')
+elif a.cmd in ('test','report','validate'):
+    run(sys.executable,base/'score.py',a.cmd,out)
+    if a.cmd=='test':run(sys.executable,base/'unreal/check.py','test',out)
+elif a.cmd=='verify-import':run(sys.executable,base/'unreal/check.py',a.cmd,out)
+elif a.cmd=='reference':run('bash',base/'reference.sh',out)
+else:
+    require(a.engine,'specify --engine')
+    run('bash',base/(a.engine+'.sh'),a.cmd,out)
