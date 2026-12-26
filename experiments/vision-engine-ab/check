@@ -39,7 +39,7 @@ elif a.cmd in ('test','report','validate'):
     run(sys.executable,base/'score.py',a.cmd,out)
     if a.cmd=='test':run(sys.executable,base/'unreal/check.py','test',out)
 elif a.cmd=='verify-import':run(sys.executable,base/'unreal/check.py',a.cmd,out)
-elif a.cmd=='reference':run('bash',base/'reference.sh',out)
+elif a.cmd=='reference':run(sys.executable,base/'street/reference.py','--run',a.run)
 else:
     require(a.engine,'specify --engine')
     run('bash',base/(a.engine+'.sh'),a.cmd,out)
