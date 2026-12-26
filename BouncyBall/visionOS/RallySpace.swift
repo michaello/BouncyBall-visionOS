@@ -9,6 +9,11 @@ import TableTennisPresentation
 final class RallyCourt {
     enum Mode: String, CaseIterable { case wall = "Wall", bot = "Bot", friend = "Friend" }
     var active = false
+    var immersive = ProcessInfo.processInfo.arguments.contains("-street")
+    let trial = ProcessInfo.processInfo.arguments.contains("-rally-test")
+    @ObservationIgnored var venue: Street?
+    private var trialHits = 0
+    private var settled = false
     var mode = Mode.wall
     var placement = CourtPlacement()
     var score = "0 : 0"
@@ -30,9 +35,23 @@ final class RallyCourt {
     @ObservationIgnored private var monitorPaddle: SIMD3<Float>?
     private var now: Double { ProcessInfo.processInfo.systemUptime }
 
-    func install(_ content: RealityViewContent) {
+    func install(_ content: RealityViewContent) async {
         var config = TableTennisPresentationConfiguration.visionPro
         config.tableAsset = .folding
+        if immersive {
+            config.usesVirtualLighting = true
+            do {
+                let folder = Bundle.main.bundleURL
+                let data = try Data(contentsOf: folder.appendingPathComponent("scene.json"))
+                let street = try await Street(JSONDecoder().decode(Venue.self, from: data), folder)
+                street.root.position = [0,0,-1.89]
+                street.root.orientation = placement.rotation
+                street.apply(0)
+                content.add(street.root)
+                street.audio?.play()
+                venue = street
+            } catch { print("AB venue error", error) }
+        }
         config.targetSurface = .hidden
         config.showsRobot = false
         let renderer = TableTennisSceneRenderer(configuration:config)
@@ -50,7 +69,11 @@ final class RallyCourt {
         board = wall
         active = true
         place()
-        select(.wall)
+        select(immersive || trial ? .bot : .wall)
+        if trial {
+            print("AB authored", !fallback, "street", venue != nil)
+            start()
+        }
     }
 
     func place() {
@@ -110,14 +133,29 @@ final class RallyCourt {
             let t = now
             bank += min(t-last,0.1)
             last = t
+            venue?.apply(Float(t.truncatingRemainder(dividingBy: 600)))
             while bank >= 1.0/120 {
                 bank -= 1.0/120
-                if let practice { render(practice.step()) }
+                if let practice {
+                    let frame = practice.step()
+                    if trial {
+                        if frame.ready == .left && trialHits < 2 { requestReturn() }
+                        if !frame.events.isEmpty && frame.events != ["settled"] {
+                            if settled { print("AB reset"); settled = false }
+                            print("AB tick",frame.tick,frame.events)
+                        }
+                        if frame.events.contains("hit-left") { trialHits += 1 }
+                        if frame.events.contains("settled") { settled = true; trialHits = 0 }
+                    }
+                    render(frame)
+                }
             }
         }
     }
 
     func leave() {
+        venue?.audio?.stop()
+        venue = nil
         monitorUpdate?.cancel()
         monitorUpdate = nil
         stop()
@@ -194,7 +232,7 @@ struct RallySpace: View {
     let court: RallyCourt
     let model: TableTennisExperienceModel
     var body: some View {
-        RealityView { content in court.install(content) }
+        RealityView { content in await court.install(content) }
             .task { await court.simulate() }
             .task { await court.track(model) }
             .onDisappear { court.leave() }

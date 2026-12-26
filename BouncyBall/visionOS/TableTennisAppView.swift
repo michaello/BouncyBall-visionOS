@@ -30,6 +30,7 @@ struct TableTennisAppView: View {
                     if failed { Text("Close other immersive spaces and retry. Volume play is available.") }
                     HStack {
                         MonitorButton(model:model,court:court)
+                        Toggle("Mong Kok", isOn: $court.immersive)
                         Button("Play in room · Wall, bot or friend") {
                             Task {
                                 if case .opened = await enter(id: "RallyCourt") { failed = false }
@@ -49,6 +50,12 @@ struct TableTennisAppView: View {
         }
         .task {
             model.applySimulatorLaunchOverrides()
+            #if targetEnvironment(simulator)
+            if court.trial {
+                try? await Task.sleep(for: .seconds(1))
+                print("AB enter", await enter(id: "RallyCourt"))
+            }
+            #endif
             model.startPhoneControllerBrowsing()
             #if DEBUG && targetEnvironment(simulator)
             if ProcessInfo.processInfo.environment["RALLY_PROBE"] == "1" {

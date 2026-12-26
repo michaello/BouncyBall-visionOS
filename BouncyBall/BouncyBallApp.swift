@@ -49,7 +49,7 @@ struct BouncyBallApp: App {
         ImmersiveSpace(id: "RallyCourt") {
             RallySpace(court: court, model: tableTennisModel)
         }
-        .immersionStyle(selection: .constant(.mixed), in: .mixed)
+        .immersionStyle(selection: .constant(court.immersive ? .full : .mixed), in: .mixed, .full)
         ImmersiveSpace(id: "HandInputSpace") {
             TableTennisHandInputSpace(model: tableTennisModel)
         }
