@@ -11,6 +11,7 @@ enum TableTennisControlTab: String, CaseIterable, Identifiable {
     case match = "Match"
     case controller = "Controller"
     case training = "Training"
+    case replays = "Replays"
     case physics = "Physics"
     case diagnostics = "Diagnostics"
 
@@ -21,6 +22,7 @@ enum TableTennisControlTab: String, CaseIterable, Identifiable {
         case .match: "figure.table.tennis"
         case .controller: "iphone.gen3.radiowaves.left.and.right"
         case .training: "target"
+        case .replays: "clock.arrow.trianglehead.counterclockwise.rotate.90"
         case .physics: "slider.horizontal.3"
         case .diagnostics: "chart.xyaxis.line"
         }

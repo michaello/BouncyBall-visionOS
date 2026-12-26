@@ -54,6 +54,21 @@ extension iPadTableTennisHostModel {
                 neutralPhoneAttitude = sample.attitudeQuaternion.simdValue
                 controllerCalibrated = true
             }
+        case .streamStarted(let descriptor):
+            controllerDeviceName = descriptor.deviceName
+            controllerSampleRate = descriptor.nominalSampleRate
+        case .motionBatch(let batch):
+            for frame in batch.frames {
+                handlePhoneMessage(.motionSample(frame.legacySample))
+            }
+        case .streamEnded:
+            latestPhoneSample = nil
+            controllerSampleAgeMilliseconds = nil
+            controllerWarning = "Motion stream ended"
+        case .command(let command):
+            handlePhoneMessage(.controllerEvent(command.event))
+        case .commandResult:
+            break
         case .controllerEvent(let event):
             switch event {
             case .calibrate:

@@ -15,6 +15,12 @@ let package = Package(
         .library(
             name: "RealityKitContent",
             targets: ["RealityKitContent"]),
+        .library(
+            name: "TableTennisPresentation",
+            targets: ["TableTennisPresentation"]),
+        .executable(
+            name: "TableTennisVisualLab",
+            targets: ["TableTennisVisualLab"]),
     ],
     dependencies: [
         // Dependencies declare other packages that this package depends on.
@@ -26,6 +32,27 @@ let package = Package(
         .target(
             name: "RealityKitContent",
             dependencies: [],
+            resources: [
+                .process("RealityKitContent.rkassets")
+            ],
+            swiftSettings: [
+                .enableUpcomingFeature("MemberImportVisibility")
+            ]),
+        .target(
+            name: "TableTennisPresentation",
+            dependencies: ["RealityKitContent"],
+            swiftSettings: [
+                .enableUpcomingFeature("MemberImportVisibility")
+            ]),
+        .executableTarget(
+            name: "TableTennisVisualLab",
+            dependencies: ["TableTennisPresentation"],
+            swiftSettings: [
+                .enableUpcomingFeature("MemberImportVisibility")
+            ]),
+        .testTarget(
+            name: "TableTennisPresentationTests",
+            dependencies: ["TableTennisPresentation"],
             swiftSettings: [
                 .enableUpcomingFeature("MemberImportVisibility")
             ]),

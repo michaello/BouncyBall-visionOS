@@ -57,12 +57,12 @@ private struct TableTennisScoreboardAttachmentView: View {
 
     var body: some View {
         HStack(spacing: 12) {
-            ScorePill(label: "L", score: model.leftScore, tint: .red)
-            Text(model.rallyStatus)
+            ScorePill(label: "L", score: model.displayedLeftScore, tint: .red)
+            Text(model.displayedRallyStatus)
                 .font(.callout.weight(.semibold))
                 .lineLimit(1)
                 .frame(minWidth: 120)
-            ScorePill(label: "R", score: model.rightScore, tint: .blue)
+            ScorePill(label: "R", score: model.displayedRightScore, tint: .blue)
         }
         .padding(.horizontal, 14)
         .padding(.vertical, 10)
@@ -111,10 +111,10 @@ private struct TableTennisTrainingCueAttachmentView: View {
         HStack(spacing: 8) {
             Image(systemName: model.paddleMode.systemImage)
                 .font(.headline.weight(.semibold))
-            Text(model.lastContact)
+            Text(model.displayedLastContact)
                 .font(.callout.weight(.semibold))
                 .lineLimit(1)
-            Text("\(model.contactCount)")
+            Text("\(model.displayedContactCount)")
                 .font(.callout.monospacedDigit().weight(.medium))
                 .foregroundStyle(.secondary)
         }

@@ -1,6 +1,7 @@
 import SwiftUI
 
 struct PhonePaddleControllerView: View {
+    @Environment(\.scenePhase) private var scenePhase
     @State private var model = PhonePaddleControllerModel()
 
     var body: some View {
@@ -15,12 +16,16 @@ struct PhonePaddleControllerView: View {
             }
             .background(Color(uiColor: .systemGroupedBackground))
             .navigationTitle("Bouncy Paddle")
-            .task(startController)
+            .onAppear(perform: model.start)
+            .onDisappear(perform: model.shutdown)
+            .onChange(of: scenePhase) { _, phase in
+                if phase == .active {
+                    model.start()
+                } else {
+                    model.shutdown()
+                }
+            }
         }
-    }
-
-    private func startController() async {
-        model.start()
     }
 }
 

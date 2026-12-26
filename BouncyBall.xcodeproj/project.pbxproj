@@ -8,9 +8,21 @@
 
 /* Begin PBXBuildFile section */
 		27B874A62E1D04460099308D /* RealityKitContent in Frameworks */ = {isa = PBXBuildFile; productRef = 27B874A52E1D04460099308D /* RealityKitContent */; };
+		C00000112E70000000000011 /* BouncyBallCore in Frameworks */ = {isa = PBXBuildFile; productRef = C00000012E70000000000001 /* BouncyBallCore */; };
+		C00000122E70000000000012 /* TableTennisPresentation in Frameworks */ = {isa = PBXBuildFile; productRef = C00000032E70000000000003 /* TableTennisPresentation */; };
+		C00000132E70000000000013 /* BouncyBallCore in Frameworks */ = {isa = PBXBuildFile; productRef = C00000022E70000000000002 /* BouncyBallCore */; };
+		C00000142E70000000000014 /* TableTennisPresentation in Frameworks */ = {isa = PBXBuildFile; productRef = C00000042E70000000000004 /* TableTennisPresentation */; };
+		D000000B2E7000000000000B /* BouncyBall Watch.app in Embed Watch Content */ = {isa = PBXBuildFile; fileRef = D00000012E70000000000001 /* BouncyBall Watch.app */; platformFilter = ios; settings = {ATTRIBUTES = (RemoveHeadersOnCopy, ); }; };
 /* End PBXBuildFile section */
 
 /* Begin PBXContainerItemProxy section */
+		D000000C2E7000000000000C /* PBXContainerItemProxy */ = {
+			isa = PBXContainerItemProxy;
+			containerPortal = 27B874982E1D04460099308D /* Project object */;
+			proxyType = 1;
+			remoteGlobalIDString = D00000032E70000000000003;
+			remoteInfo = "BouncyBall Watch";
+		};
 		BB0000072E60000000000007 /* PBXContainerItemProxy */ = {
 			isa = PBXContainerItemProxy;
 			containerPortal = 27B874982E1D04460099308D /* Project object */;
@@ -20,12 +32,28 @@
 		};
 /* End PBXContainerItemProxy section */
 
+/* Begin PBXCopyFilesBuildPhase section */
+		D000000A2E7000000000000A /* Embed Watch Content */ = {
+			isa = PBXCopyFilesBuildPhase;
+			buildActionMask = 2147483647;
+			dstPath = "$(CONTENTS_FOLDER_PATH)/Watch";
+			dstSubfolderSpec = 16;
+			files = (
+				D000000B2E7000000000000B /* BouncyBall Watch.app in Embed Watch Content */,
+			);
+			name = "Embed Watch Content";
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+/* End PBXCopyFilesBuildPhase section */
+
 /* Begin PBXFileReference section */
 		273E0F662E4DB53200CAA1E5 /* BouncyBall-iOS.app */ = {isa = PBXFileReference; explicitFileType = wrapper.application; includeInIndex = 0; path = "BouncyBall-iOS.app"; sourceTree = BUILT_PRODUCTS_DIR; };
 		FE83DB8CBFEE468BB33B317E /* BouncyBall-iPad.app */ = {isa = PBXFileReference; explicitFileType = wrapper.application; includeInIndex = 0; path = "BouncyBall-iPad.app"; sourceTree = BUILT_PRODUCTS_DIR; };
 		27B874A02E1D04460099308D /* BouncyBall.app */ = {isa = PBXFileReference; explicitFileType = wrapper.application; includeInIndex = 0; path = BouncyBall.app; sourceTree = BUILT_PRODUCTS_DIR; };
 		27B874A42E1D04460099308D /* RealityKitContent */ = {isa = PBXFileReference; lastKnownFileType = wrapper; path = RealityKitContent; sourceTree = "<group>"; };
+		C00000202E70000000000020 /* BouncyBallCore */ = {isa = PBXFileReference; lastKnownFileType = wrapper; path = BouncyBallCore; sourceTree = "<group>"; };
 		BB0000012E60000000000001 /* BouncyBallVisionTests.xctest */ = {isa = PBXFileReference; explicitFileType = wrapper.cfbundle; includeInIndex = 0; path = BouncyBallVisionTests.xctest; sourceTree = BUILT_PRODUCTS_DIR; };
+		D00000012E70000000000001 /* BouncyBall Watch.app */ = {isa = PBXFileReference; explicitFileType = wrapper.application; includeInIndex = 0; path = "BouncyBall Watch.app"; sourceTree = BUILT_PRODUCTS_DIR; };
 /* End PBXFileReference section */
 
 /* Begin PBXFileSystemSynchronizedBuildFileExceptionSet section */
@@ -33,8 +61,6 @@
 			isa = PBXFileSystemSynchronizedBuildFileExceptionSet;
 			membershipExceptions = (
 				AppModel.swift,
-				ContentView.swift,
-				iOS/ContentView_iOS.swift,
 				iOS/ControlsSections_iOS.swift,
 				iOS/ControlsView_iOS.swift,
 				iOS/MultiSimView_iOS.swift,
@@ -91,10 +117,15 @@
 				Shared/PaddleControllerMessages.swift,
 				Shared/PaddleControllerNetworking.swift,
 				Shared/PaddleControllerServer.swift,
+				Shared/PaddleInputBuffer.swift,
+				Shared/PaddleInputCalibration.swift,
+				Shared/TableTennisGameplayCoordinator.swift,
 				Shared/TableTennisRallyPlanner.swift,
 				Shared/TableTennisRallyRecord.swift,
 				Shared/TableTennisRallyReplayer.swift,
 				Shared/TableTennisSimulatedPlayerController.swift,
+				iOS/WatchConnectivityReceiver.swift,
+				iOS/WatchPaddleInputRelay.swift,
 			);
 			target = 6BE827775B304586B06C2FED /* BouncyBall-iPad */;
 		};
@@ -105,6 +136,56 @@
 			);
 			target = 6BE827775B304586B06C2FED /* BouncyBall-iPad */;
 		};
+		C00000302E70000000000030 /* Exceptions for "BouncyBall-iPad" folder in "BouncyBall" target */ = {
+			isa = PBXFileSystemSynchronizedBuildFileExceptionSet;
+			membershipExceptions = (
+				iPadCameraDebugModels.swift,
+				iPadCameraDebugOverlay.swift,
+				iPadCameraFrameDelegate.swift,
+				iPadCameraFrameDelegateCapture.swift,
+				iPadCameraFrameDelegateDiagnostics.swift,
+				iPadCameraFrameDelegateHandSample.swift,
+				iPadCameraFrameDelegateMotion.swift,
+				iPadCameraHandInput.swift,
+				iPadCameraHandInputSamples.swift,
+				iPadCameraHandInputSession.swift,
+				iPadCameraHandSample.swift,
+				iPadCameraPreviewView.swift,
+				iPadCameraStatusView.swift,
+				iPadCapturedLogReplay.swift,
+				iPadCapturedLogReplayLoader.swift,
+				iPadCapturedLogReplayTypes.swift,
+				iPadDebugStatusView.swift,
+				iPadFrameVectorMetrics.swift,
+				iPadPaddleDebugSupport.swift,
+				iPadPhoneStatusView.swift,
+				iPadTableTennisHostCameraController.swift,
+				iPadTableTennisHostCameraHitDetection.swift,
+				iPadTableTennisHostCameraLogging.swift,
+				iPadTableTennisHostCameraMapping.swift,
+				iPadTableTennisHostCommands.swift,
+				iPadTableTennisHostDiagnostics.swift,
+				iPadTableTennisHostHitDetection.swift,
+				iPadTableTennisHostLifecycle.swift,
+				iPadTableTennisHostLoop.swift,
+				iPadTableTennisHostModel.swift,
+				iPadTableTennisHostPanels.swift,
+				iPadTableTennisHostPhoneConnection.swift,
+				iPadTableTennisHostPhoneController.swift,
+				iPadTableTennisHostPhoneDiagnostics.swift,
+				iPadTableTennisHostPhoneHitDetection.swift,
+				iPadTableTennisHostRallyRecording.swift,
+				iPadTableTennisHostSceneBuilder.swift,
+				iPadTableTennisHostTwoPlayer.swift,
+				iPadTableTennisHostView.swift,
+				iPadTableTennisMetricViews.swift,
+				iPadTableTennisStatusPanels.swift,
+				iPadTableTennisTypes.swift,
+				iPadTrackingLogRecord.swift,
+				iPadTrackingLogStore.swift,
+			);
+			target = 27B8749F2E1D04460099308D /* BouncyBall */;
+		};
 		27B874B42E1D04470099308D /* Exceptions for "BouncyBall" folder in "BouncyBall" target */ = {
 			isa = PBXFileSystemSynchronizedBuildFileExceptionSet;
 			membershipExceptions = (
@@ -114,6 +195,15 @@
 				iOS/ContentView_iOS_simple.swift.bak,
 			);
 			target = 27B8749F2E1D04460099308D /* BouncyBall */;
+		};
+		D000000E2E7000000000000E /* Exceptions for "BouncyBall" folder in "BouncyBall Watch" target */ = {
+			isa = PBXFileSystemSynchronizedBuildFileExceptionSet;
+			membershipExceptions = (
+				Shared/PaddleControllerMessages.swift,
+				Shared/PaddleInputBuffer.swift,
+				Shared/PaddleInputCalibration.swift,
+			);
+			target = D00000032E70000000000003 /* BouncyBall Watch */;
 		};
 /* End PBXFileSystemSynchronizedBuildFileExceptionSet section */
 
@@ -130,6 +220,7 @@
 			isa = PBXFileSystemSynchronizedRootGroup;
 			exceptions = (
 				36E4C7A12C5E4A8185F6D725 /* Exceptions for "BouncyBall-iPad" folder in "BouncyBall-iPad" target */,
+				C00000302E70000000000030 /* Exceptions for "BouncyBall-iPad" folder in "BouncyBall" target */,
 			);
 			path = "BouncyBall-iPad";
 			sourceTree = "<group>";
@@ -140,6 +231,7 @@
 				27B874B42E1D04470099308D /* Exceptions for "BouncyBall" folder in "BouncyBall" target */,
 				273E0F742E4DB54600CAA1E5 /* Exceptions for "BouncyBall" folder in "BouncyBall-iOS" target */,
 				CFF63F24D1DA4F758D0F5A87 /* Exceptions for "BouncyBall" folder in "BouncyBall-iPad" target */,
+				D000000E2E7000000000000E /* Exceptions for "BouncyBall" folder in "BouncyBall Watch" target */,
 			);
 			path = BouncyBall;
 			sourceTree = "<group>";
@@ -147,6 +239,11 @@
 		BB0000022E60000000000002 /* BouncyBallVisionTests */ = {
 			isa = PBXFileSystemSynchronizedRootGroup;
 			path = BouncyBallVisionTests;
+			sourceTree = "<group>";
+		};
+		D00000022E70000000000002 /* BouncyBall-Watch */ = {
+			isa = PBXFileSystemSynchronizedRootGroup;
+			path = "BouncyBall-Watch";
 			sourceTree = "<group>";
 		};
 /* End PBXFileSystemSynchronizedRootGroup section */
@@ -163,6 +260,8 @@
 			isa = PBXFrameworksBuildPhase;
 			buildActionMask = 2147483647;
 			files = (
+				C00000132E70000000000013 /* BouncyBallCore in Frameworks */,
+				C00000142E70000000000014 /* TableTennisPresentation in Frameworks */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
@@ -171,10 +270,19 @@
 			buildActionMask = 2147483647;
 			files = (
 				27B874A62E1D04460099308D /* RealityKitContent in Frameworks */,
+				C00000112E70000000000011 /* BouncyBallCore in Frameworks */,
+				C00000122E70000000000012 /* TableTennisPresentation in Frameworks */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
 		BB0000032E60000000000003 /* Frameworks */ = {
+			isa = PBXFrameworksBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+		D00000052E70000000000005 /* Frameworks */ = {
 			isa = PBXFrameworksBuildPhase;
 			buildActionMask = 2147483647;
 			files = (
@@ -192,6 +300,7 @@
 				273E0F672E4DB53200CAA1E5 /* BouncyBall-iOS */,
 				0A56AF62FD6B4C48B4272F4F /* BouncyBall-iPad */,
 				BB0000022E60000000000002 /* BouncyBallVisionTests */,
+				D00000022E70000000000002 /* BouncyBall-Watch */,
 				27B874A12E1D04460099308D /* Products */,
 			);
 			sourceTree = "<group>";
@@ -203,6 +312,7 @@
 				273E0F662E4DB53200CAA1E5 /* BouncyBall-iOS.app */,
 				FE83DB8CBFEE468BB33B317E /* BouncyBall-iPad.app */,
 				BB0000012E60000000000001 /* BouncyBallVisionTests.xctest */,
+				D00000012E70000000000001 /* BouncyBall Watch.app */,
 			);
 			name = Products;
 			sourceTree = "<group>";
@@ -211,6 +321,7 @@
 			isa = PBXGroup;
 			children = (
 				27B874A42E1D04460099308D /* RealityKitContent */,
+				C00000202E70000000000020 /* BouncyBallCore */,
 			);
 			path = Packages;
 			sourceTree = "<group>";
@@ -257,6 +368,8 @@
 			);
 			name = "BouncyBall-iPad";
 			packageProductDependencies = (
+				C00000022E70000000000002 /* BouncyBallCore */,
+				C00000042E70000000000004 /* TableTennisPresentation */,
 			);
 			productName = "BouncyBall-iPad";
 			productReference = FE83DB8CBFEE468BB33B317E /* BouncyBall-iPad.app */;
@@ -269,10 +382,12 @@
 				27B8749C2E1D04460099308D /* Sources */,
 				27B8749D2E1D04460099308D /* Frameworks */,
 				27B8749E2E1D04460099308D /* Resources */,
+				D000000A2E7000000000000A /* Embed Watch Content */,
 			);
 			buildRules = (
 			);
 			dependencies = (
+				D000000D2E7000000000000D /* PBXTargetDependency */,
 			);
 			fileSystemSynchronizedGroups = (
 				27B874A22E1D04460099308D /* BouncyBall */,
@@ -280,6 +395,8 @@
 			name = BouncyBall;
 			packageProductDependencies = (
 				27B874A52E1D04460099308D /* RealityKitContent */,
+				C00000012E70000000000001 /* BouncyBallCore */,
+				C00000032E70000000000003 /* TableTennisPresentation */,
 			);
 			productName = BouncyBall;
 			productReference = 27B874A02E1D04460099308D /* BouncyBall.app */;
@@ -308,6 +425,28 @@
 			productReference = BB0000012E60000000000001 /* BouncyBallVisionTests.xctest */;
 			productType = "com.apple.product-type.bundle.unit-test";
 		};
+		D00000032E70000000000003 /* BouncyBall Watch */ = {
+			isa = PBXNativeTarget;
+			buildConfigurationList = D00000092E70000000000009 /* Build configuration list for PBXNativeTarget "BouncyBall Watch" */;
+			buildPhases = (
+				D00000042E70000000000004 /* Sources */,
+				D00000052E70000000000005 /* Frameworks */,
+				D00000062E70000000000006 /* Resources */,
+			);
+			buildRules = (
+			);
+			dependencies = (
+			);
+			fileSystemSynchronizedGroups = (
+				D00000022E70000000000002 /* BouncyBall-Watch */,
+			);
+			name = "BouncyBall Watch";
+			packageProductDependencies = (
+			);
+			productName = "BouncyBall Watch";
+			productReference = D00000012E70000000000001 /* BouncyBall Watch.app */;
+			productType = "com.apple.product-type.application";
+		};
 /* End PBXNativeTarget section */
 
 /* Begin PBXProject section */
@@ -331,6 +470,9 @@
 						CreatedOnToolsVersion = 26.0;
 						TestTargetID = 27B8749F2E1D04460099308D;
 					};
+					D00000032E70000000000003 = {
+						CreatedOnToolsVersion = 26.0;
+					};
 				};
 			};
 			buildConfigurationList = 27B8749B2E1D04460099308D /* Build configuration list for PBXProject "BouncyBall" */;
@@ -351,6 +493,7 @@
 				273E0F652E4DB53200CAA1E5 /* BouncyBall-iOS */,
 				6BE827775B304586B06C2FED /* BouncyBall-iPad */,
 				BB0000062E60000000000006 /* BouncyBallVisionTests */,
+				D00000032E70000000000003 /* BouncyBall Watch */,
 			);
 		};
 /* End PBXProject section */
@@ -378,6 +521,13 @@
 			runOnlyForDeploymentPostprocessing = 0;
 		};
 		BB0000052E60000000000005 /* Resources */ = {
+			isa = PBXResourcesBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+		D00000062E70000000000006 /* Resources */ = {
 			isa = PBXResourcesBuildPhase;
 			buildActionMask = 2147483647;
 			files = (
@@ -415,6 +565,13 @@
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
+		D00000042E70000000000004 /* Sources */ = {
+			isa = PBXSourcesBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
 /* End PBXSourcesBuildPhase section */
 
 /* Begin PBXTargetDependency section */
@@ -422,6 +579,12 @@
 			isa = PBXTargetDependency;
 			target = 27B8749F2E1D04460099308D /* BouncyBall */;
 			targetProxy = BB0000072E60000000000007 /* PBXContainerItemProxy */;
+		};
+		D000000D2E7000000000000D /* PBXTargetDependency */ = {
+			isa = PBXTargetDependency;
+			platformFilter = ios;
+			target = D00000032E70000000000003 /* BouncyBall Watch */;
+			targetProxy = D000000C2E7000000000000C /* PBXContainerItemProxy */;
 		};
 /* End PBXTargetDependency section */
 
@@ -804,6 +967,75 @@
 				XROS_DEPLOYMENT_TARGET = 26.0;
 			};
 			name = Release;
+	};
+		D00000072E70000000000007 /* Debug */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				ASSETCATALOG_COMPILER_APPICON_NAME = "";
+				CODE_SIGN_STYLE = Automatic;
+				CURRENT_PROJECT_VERSION = 1;
+				DEVELOPMENT_TEAM = AS5AAW6A59;
+				ENABLE_PREVIEWS = YES;
+				GENERATE_INFOPLIST_FILE = YES;
+				INFOPLIST_KEY_CFBundleDisplayName = BouncyBall;
+				INFOPLIST_KEY_NSMotionUsageDescription = "BouncyBall uses Apple Watch motion to control the table-tennis paddle.";
+				INFOPLIST_KEY_UISupportedInterfaceOrientations = "UIInterfaceOrientationPortrait UIInterfaceOrientationPortraitUpsideDown";
+				INFOPLIST_KEY_WKCompanionAppBundleIdentifier = com.test.BouncyBall;
+				LD_RUNPATH_SEARCH_PATHS = (
+					"$(inherited)",
+					"@executable_path/Frameworks",
+				);
+				MARKETING_VERSION = 1.0;
+				PRODUCT_BUNDLE_IDENTIFIER = com.test.BouncyBall.watchkitapp;
+				PRODUCT_NAME = "$(TARGET_NAME)";
+				SDKROOT = watchos;
+				SKIP_INSTALL = YES;
+				STRING_CATALOG_GENERATE_SYMBOLS = YES;
+				SUPPORTED_PLATFORMS = "watchos watchsimulator";
+				SWIFT_APPROACHABLE_CONCURRENCY = YES;
+				SWIFT_DEFAULT_ACTOR_ISOLATION = MainActor;
+				SWIFT_EMIT_LOC_STRINGS = YES;
+				SWIFT_UPCOMING_FEATURE_MEMBER_IMPORT_VISIBILITY = YES;
+				SWIFT_VERSION = 5.0;
+				TARGETED_DEVICE_FAMILY = 4;
+				WATCHOS_DEPLOYMENT_TARGET = 26.0;
+			};
+			name = Debug;
+		};
+		D00000082E70000000000008 /* Release */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				ASSETCATALOG_COMPILER_APPICON_NAME = "";
+				CODE_SIGN_STYLE = Automatic;
+				CURRENT_PROJECT_VERSION = 1;
+				DEVELOPMENT_TEAM = AS5AAW6A59;
+				ENABLE_PREVIEWS = YES;
+				GENERATE_INFOPLIST_FILE = YES;
+				INFOPLIST_KEY_CFBundleDisplayName = BouncyBall;
+				INFOPLIST_KEY_NSMotionUsageDescription = "BouncyBall uses Apple Watch motion to control the table-tennis paddle.";
+				INFOPLIST_KEY_UISupportedInterfaceOrientations = "UIInterfaceOrientationPortrait UIInterfaceOrientationPortraitUpsideDown";
+				INFOPLIST_KEY_WKCompanionAppBundleIdentifier = com.test.BouncyBall;
+				LD_RUNPATH_SEARCH_PATHS = (
+					"$(inherited)",
+					"@executable_path/Frameworks",
+				);
+				MARKETING_VERSION = 1.0;
+				PRODUCT_BUNDLE_IDENTIFIER = com.test.BouncyBall.watchkitapp;
+				PRODUCT_NAME = "$(TARGET_NAME)";
+				SDKROOT = watchos;
+				SKIP_INSTALL = YES;
+				STRING_CATALOG_GENERATE_SYMBOLS = YES;
+				SUPPORTED_PLATFORMS = "watchos watchsimulator";
+				SWIFT_APPROACHABLE_CONCURRENCY = YES;
+				SWIFT_DEFAULT_ACTOR_ISOLATION = MainActor;
+				SWIFT_EMIT_LOC_STRINGS = YES;
+				SWIFT_UPCOMING_FEATURE_MEMBER_IMPORT_VISIBILITY = YES;
+				SWIFT_VERSION = 5.0;
+				TARGETED_DEVICE_FAMILY = 4;
+				VALIDATE_PRODUCT = YES;
+				WATCHOS_DEPLOYMENT_TARGET = 26.0;
+			};
+			name = Release;
 		};
 /* End XCBuildConfiguration section */
 
@@ -853,12 +1085,37 @@
 			defaultConfigurationIsVisible = 0;
 			defaultConfigurationName = Release;
 		};
+		D00000092E70000000000009 /* Build configuration list for PBXNativeTarget "BouncyBall Watch" */ = {
+			isa = XCConfigurationList;
+			buildConfigurations = (
+				D00000072E70000000000007 /* Debug */,
+				D00000082E70000000000008 /* Release */,
+			);
+			defaultConfigurationIsVisible = 0;
+			defaultConfigurationName = Release;
+		};
 /* End XCConfigurationList section */
 
 /* Begin XCSwiftPackageProductDependency section */
 		27B874A52E1D04460099308D /* RealityKitContent */ = {
 			isa = XCSwiftPackageProductDependency;
 			productName = RealityKitContent;
+		};
+		C00000012E70000000000001 /* BouncyBallCore */ = {
+			isa = XCSwiftPackageProductDependency;
+			productName = BouncyBallCore;
+		};
+		C00000022E70000000000002 /* BouncyBallCore */ = {
+			isa = XCSwiftPackageProductDependency;
+			productName = BouncyBallCore;
+		};
+		C00000032E70000000000003 /* TableTennisPresentation */ = {
+			isa = XCSwiftPackageProductDependency;
+			productName = TableTennisPresentation;
+		};
+		C00000042E70000000000004 /* TableTennisPresentation */ = {
+			isa = XCSwiftPackageProductDependency;
+			productName = TableTennisPresentation;
 		};
 /* End XCSwiftPackageProductDependency section */
 	};

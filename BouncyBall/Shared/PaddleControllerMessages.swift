@@ -3,8 +3,11 @@ import simd
 
 enum BouncyPaddleRole: String, Codable, Sendable {
     case phoneController
+    case watchController
     case visionReceiver
     case ipadReceiver
+    case iphoneReceiver
+    case macReplay
 }
 
 enum BouncyPaddleControllerEvent: String, Codable, Sendable {
@@ -121,6 +124,186 @@ struct BouncyPaddleHapticPulse: Codable, Equatable, Sendable {
     var intensity: Float
 }
 
+enum BouncyPaddleInputSource: String, Codable, CaseIterable, Sendable {
+    case iphoneMotion
+    case appleWatchMotion
+    case visionHand
+    case replay
+}
+
+enum BouncyPaddleCoordinateConvention: String, Codable, Sendable {
+    case iphoneDeviceV1
+    case appleWatchDeviceV1
+    case visionTableV1
+    case replayCanonicalV1
+}
+
+enum BouncyPaddleCapability: String, Codable, CaseIterable, Sendable {
+    case motion
+    case batchedMotion
+    case commands
+    case commandResults
+    case haptics
+    case calibration
+    case replay
+}
+
+struct BouncyPaddleStreamDescriptor: Codable, Equatable, Sendable {
+    var streamID: UUID
+    var source: BouncyPaddleInputSource
+    var deviceName: String
+    var nominalSampleRate: Double
+    var coordinateConvention: BouncyPaddleCoordinateConvention
+    var capabilities: Set<BouncyPaddleCapability>
+    var protocolVersion: Int
+
+    init(
+        streamID: UUID,
+        source: BouncyPaddleInputSource,
+        deviceName: String,
+        nominalSampleRate: Double,
+        coordinateConvention: BouncyPaddleCoordinateConvention,
+        capabilities: Set<BouncyPaddleCapability>,
+        protocolVersion: Int = BouncyPaddleProtocol.version2
+    ) {
+        self.streamID = streamID
+        self.source = source
+        self.deviceName = deviceName
+        self.nominalSampleRate = nominalSampleRate
+        self.coordinateConvention = coordinateConvention
+        self.capabilities = capabilities
+        self.protocolVersion = protocolVersion
+    }
+}
+
+struct BouncyPaddleInputFrame: Codable, Equatable, Sendable {
+    var streamID: UUID
+    var source: BouncyPaddleInputSource
+    var sequence: UInt64
+    var sourceTimestamp: TimeInterval
+    var relayTimestamp: TimeInterval?
+    var attitudeQuaternion: BouncyPaddleQuaternion
+    var rotationRate: BouncyPaddleVector3
+    var userAcceleration: BouncyPaddleVector3
+    var gravity: BouncyPaddleVector3
+
+    init(
+        streamID: UUID,
+        source: BouncyPaddleInputSource,
+        sequence: UInt64,
+        sourceTimestamp: TimeInterval,
+        relayTimestamp: TimeInterval? = nil,
+        attitudeQuaternion: BouncyPaddleQuaternion,
+        rotationRate: BouncyPaddleVector3,
+        userAcceleration: BouncyPaddleVector3,
+        gravity: BouncyPaddleVector3
+    ) {
+        self.streamID = streamID
+        self.source = source
+        self.sequence = sequence
+        self.sourceTimestamp = sourceTimestamp
+        self.relayTimestamp = relayTimestamp
+        self.attitudeQuaternion = attitudeQuaternion
+        self.rotationRate = rotationRate
+        self.userAcceleration = userAcceleration
+        self.gravity = gravity
+    }
+
+    init(
+        legacy sample: BouncyPaddleMotionSample,
+        streamID: UUID,
+        source: BouncyPaddleInputSource = .iphoneMotion
+    ) {
+        self.init(
+            streamID: streamID,
+            source: source,
+            sequence: sample.sequence,
+            sourceTimestamp: sample.timestamp,
+            relayTimestamp: sample.timestamp,
+            attitudeQuaternion: sample.attitudeQuaternion,
+            rotationRate: sample.rotationRate,
+            userAcceleration: sample.userAcceleration,
+            gravity: sample.gravity
+        )
+    }
+
+    var legacySample: BouncyPaddleMotionSample {
+        BouncyPaddleMotionSample(
+            sequence: sequence,
+            timestamp: relayTimestamp ?? sourceTimestamp,
+            attitudeQuaternion: attitudeQuaternion,
+            rotationRate: rotationRate,
+            userAcceleration: userAcceleration,
+            gravity: gravity
+        )
+    }
+}
+
+struct BouncyPaddleMotionBatch: Codable, Equatable, Sendable {
+    var streamID: UUID
+    var frames: [BouncyPaddleInputFrame]
+
+    init(streamID: UUID, frames: [BouncyPaddleInputFrame]) {
+        self.streamID = streamID
+        self.frames = frames
+    }
+}
+
+enum BouncyPaddleStreamEndReason: String, Codable, Sendable {
+    case userStopped
+    case appInactive
+    case sourceUnavailable
+    case sourceChanged
+    case disconnected
+}
+
+struct BouncyPaddleStreamEnd: Codable, Equatable, Sendable {
+    var streamID: UUID
+    var reason: BouncyPaddleStreamEndReason
+    var finalSequence: UInt64?
+}
+
+struct BouncyPaddleCommand: Codable, Equatable, Sendable {
+    var id: UUID
+    var streamID: UUID?
+    var event: BouncyPaddleControllerEvent
+    var sentTimestamp: TimeInterval
+
+    init(
+        id: UUID = UUID(),
+        streamID: UUID? = nil,
+        event: BouncyPaddleControllerEvent,
+        sentTimestamp: TimeInterval = Date().timeIntervalSinceReferenceDate
+    ) {
+        self.id = id
+        self.streamID = streamID
+        self.event = event
+        self.sentTimestamp = sentTimestamp
+    }
+}
+
+struct BouncyPaddleCommandResult: Codable, Equatable, Sendable {
+    var commandID: UUID
+    var streamID: UUID?
+    var applied: Bool
+    var message: String?
+    var completedTimestamp: TimeInterval
+
+    init(
+        commandID: UUID,
+        streamID: UUID? = nil,
+        applied: Bool,
+        message: String? = nil,
+        completedTimestamp: TimeInterval = Date().timeIntervalSinceReferenceDate
+    ) {
+        self.commandID = commandID
+        self.streamID = streamID
+        self.applied = applied
+        self.message = message
+        self.completedTimestamp = completedTimestamp
+    }
+}
+
 enum BouncyPaddleMessage: Codable, Equatable, Sendable {
     case handshake(BouncyPaddleHandshake)
     case controllerState(BouncyPaddleControllerState)
@@ -128,6 +311,11 @@ enum BouncyPaddleMessage: Codable, Equatable, Sendable {
     case controllerEvent(BouncyPaddleControllerEvent)
     case latencyProbe(BouncyPaddleLatencyProbe)
     case hapticPulse(BouncyPaddleHapticPulse)
+    case streamStarted(BouncyPaddleStreamDescriptor)
+    case motionBatch(BouncyPaddleMotionBatch)
+    case streamEnded(BouncyPaddleStreamEnd)
+    case command(BouncyPaddleCommand)
+    case commandResult(BouncyPaddleCommandResult)
 }
 
 enum BouncyPaddleConnectionStatus: Equatable, Sendable {
@@ -164,5 +352,8 @@ enum BouncyPaddleConnectionStatus: Equatable, Sendable {
 
 enum BouncyPaddleProtocol {
     static let serviceType = "_bouncy-paddle._tcp"
+    // Existing callers continue to advertise v1 until their message switches handle v2.
     static let protocolVersion = 1
+    static let version2 = 2
+    static let supportedVersions = 1...2
 }

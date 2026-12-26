@@ -74,8 +74,9 @@ extension TableTennisExperienceModel {
             lateral
         )
 
-        paddle.position = mix(paddle.position, basePosition, t: 0.48)
+        paddle.position = clampedPaddlePositionAboveTable(mix(paddle.position, basePosition, t: 0.48))
         paddle.orientation = phoneHeldPaddleOrientation(sample: sample)
+        constrainPaddleAboveTable(paddle)
         TableTennisPaddleFactory.setSolidPartsVisible(paddle, visible: true)
         paddle.isEnabled = true
         leftIdlePaddleEntity?.isEnabled = false
@@ -154,16 +155,17 @@ extension TableTennisExperienceModel {
         }
 
         if paddle.isEnabled {
-            paddle.position = renderPose.position
+            paddle.position = clampedPaddlePositionAboveTable(renderPose.position)
             paddle.orientation = phoneHeldReady ? orientation : simd_slerp(paddle.orientation, orientation, 0.52)
         } else {
-            paddle.position = renderPose.position
+            paddle.position = clampedPaddlePositionAboveTable(renderPose.position)
             paddle.orientation = orientation
         }
+        constrainPaddleAboveTable(paddle)
 
         previousMountedHandPaddlePosition = mountedHandPaddlePosition
         previousMountedHandPaddleOrientation = mountedHandPaddlePosition == nil ? nil : mountedHandPaddleOrientation
-        mountedHandPaddlePosition = hitPose.position
+        mountedHandPaddlePosition = clampedPaddlePositionAboveTable(hitPose.position)
         mountedHandPaddleOrientation = orientation
         mountedHandPaddleFaceNormal = faceNormal
         mountedHandHitObbHalfExtents = handPaddleHitObbHalfExtents()
@@ -291,6 +293,7 @@ extension TableTennisExperienceModel {
             showsPaddleProxy: false
         )
         injectBotInterceptAfterHumanHit(now: now)
+        assessProjectedShot(receiver: .right)
         sendPhoneHitHaptic(speed: hitSpeed)
         appendHandTraceEvent(
             kind: "phoneHeldHitApplied",

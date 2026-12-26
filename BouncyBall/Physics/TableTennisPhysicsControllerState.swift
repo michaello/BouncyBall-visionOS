@@ -29,14 +29,16 @@ extension TableTennisPhysicsController {
 
     mutating func updateRestState(events: inout StepEvents) {
         let horizontalSpeed = length(SIMD2<Float>(velocity.x, velocity.z))
-        let resting = position.y <= configuration.radius + 0.002 &&
+        let supportY = supportedSurface.map { supportCenterY(for: $0) } ?? ((configuration.floorY ?? 0) + configuration.radius)
+        let resting = position.y <= supportY + 0.002 &&
             abs(velocity.y) < configuration.stopLinearSpeed &&
             horizontalSpeed < configuration.stopLinearSpeed &&
             length(angularVelocity) < configuration.stopAngularSpeed
 
         restFrames = resting ? restFrames + 1 : 0
-        if restFrames >= 30 {
+        if restFrames >= configuration.settleFrameCount {
             events.didStop = true
+            isStopped = true
         }
     }
 }

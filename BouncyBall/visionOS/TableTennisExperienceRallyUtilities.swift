@@ -1,4 +1,5 @@
 #if os(visionOS)
+import BouncyBallCore
 import SwiftUI
 import RealityKit
 import Combine
@@ -33,9 +34,14 @@ extension TableTennisExperienceModel {
         let denominator = end.x - start.x
         let t = abs(denominator) > 0.0001 ? max(0, min(-start.x / denominator, 1)) : 0
         let crossingY = start.y + (end.y - start.y) * t
-        let clearsNet = crossingY > TableTennisMatchSimulation.tableHeight + TableTennisMatchSimulation.netHeight + activeBallRadius
+        let netTop = TableTennisMatchSimulation.tableHeight + TableTennisMatchSimulation.netHeight + activeBallRadius
+        let clearance = crossingY - netTop
+        let clearsNet = clearance > 0
         crossedNetSinceHit = true
         clearedNetSinceHit = clearsNet
+        if clearsNet {
+            _ = gameplay.send(.netCrossed(clearance: Double(clearance)))
+        }
         logRally("crossed_net clear=\(clearsNet) y=\(crossingY) expected=\(expectedLandingSide?.label ?? "none") receiverReady=\(receiverReadySide?.label ?? "none")")
     }
 
@@ -136,13 +142,32 @@ extension TableTennisExperienceModel {
         ballDebugSpeed = length(simulation.velocity)
     }
 
+    var minimumGameplayPaddleCenterY: Float {
+        // The authored paddle reaches about 18 cm from its root when blade width,
+        // handle length, and rotation are combined. A six-centimeter safety gap
+        // keeps the complete silhouette visibly clear of the tabletop.
+        TableTennisMatchSimulation.tableHeight + 0.24
+    }
+
+    func clampedPaddlePositionAboveTable(_ position: SIMD3<Float>) -> SIMD3<Float> {
+        var clamped = position
+        clamped.y = max(clamped.y, minimumGameplayPaddleCenterY)
+        return clamped
+    }
+
+    func constrainPaddleAboveTable(_ paddle: Entity) {
+        paddle.position = clampedPaddlePositionAboveTable(paddle.position)
+    }
+
     func showPaddleProxy(direction: SIMD3<Float>) {
         guard let paddle = paddleProxyEntity else { return }
         let normal = length(direction) > 0.0001 ? normalize(direction) : SIMD3<Float>(1, 0, 0)
         let hitterSide: RallySide = direction.x >= 0 ? .left : .right
         leftIdlePaddleEntity?.isEnabled = hitterSide != .left
         rightIdlePaddleEntity?.isEnabled = hitterSide != .right
-        paddle.position = simulation.position - normal * 0.20 + SIMD3<Float>(0, 0.08, 0)
+        paddle.position = clampedPaddlePositionAboveTable(
+            simulation.position - normal * 0.20 + SIMD3<Float>(0, 0.08, 0)
+        )
         paddle.look(at: simulation.position, from: paddle.position, relativeTo: rootEntity)
         TableTennisPaddleFactory.setSolidPartsVisible(paddle, visible: true)
         paddle.isEnabled = true

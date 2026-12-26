@@ -105,6 +105,23 @@ final class PhonePaddleReceiverModel {
             sampleAgeMilliseconds = max(0, Date().timeIntervalSinceReferenceDate - sample.timestamp) * 1000
             warning = nil
             detectSwing(sample)
+        case .streamStarted(let descriptor):
+            controllerDeviceName = descriptor.deviceName
+            sampleRate = descriptor.nominalSampleRate
+            motionRunning = true
+        case .motionBatch(let batch):
+            for frame in batch.frames {
+                handle(.motionSample(frame.legacySample))
+            }
+        case .streamEnded:
+            motionRunning = false
+            latestSample = nil
+            sampleAgeMilliseconds = nil
+            warning = "Motion stream ended"
+        case .command(let command):
+            handle(.controllerEvent(command.event))
+        case .commandResult:
+            break
         case .controllerEvent(let event):
             if event == .calibrate {
                 calibrate()

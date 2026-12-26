@@ -150,6 +150,23 @@ extension TableTennisExperienceModel {
             if paddleMode.usesPhoneMotion {
                 controllerEnabled = true
             }
+        case .streamStarted(let descriptor):
+            controllerDeviceName = descriptor.deviceName
+            controllerSampleRate = descriptor.nominalSampleRate
+            phoneMotionRunning = true
+        case .motionBatch(let batch):
+            for frame in batch.frames {
+                handlePhoneMessage(.motionSample(frame.legacySample))
+            }
+        case .streamEnded:
+            phoneMotionRunning = false
+            latestPhoneSample = nil
+            controllerEnabled = false
+            controllerWarning = "Motion stream ended"
+        case .command(let command):
+            handlePhoneMessage(.controllerEvent(command.event))
+        case .commandResult:
+            break
         case .controllerEvent(let event):
             phoneLogger.info("command \(event.rawValue, privacy: .public)")
             PaddleControllerDebugLog.append("vision command \(event.rawValue)")

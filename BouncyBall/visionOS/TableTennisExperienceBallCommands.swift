@@ -5,7 +5,13 @@ import simd
 
 extension TableTennisExperienceModel {
     func resetBall() {
+        gameplayDeadBallReported = false
+        nextGameplayFeedAt = nil
         autoRestartAt = nil
+        projectedShotReceiver = nil
+        projectedShotSucceeds = nil
+        pendingBotShotError = nil
+        pendingBotShotErrorSide = nil
         manualPause = false
         rallyShotCount = 0
         rallyStatus = "Ready"
@@ -30,6 +36,7 @@ extension TableTennisExperienceModel {
 
     func serve() {
         let side: RallySide = autoRally ? nextAutoServer : (simulation.position.x <= 0 ? .left : .right)
+        recordGameplayServe(side: side)
         let directionX = side.forwardX
         let serveSpin = SIMD3<Float>(-randomFloat(24...42), randomFloat(-18...18), directionX * randomFloat(8...16)) * randomFloat(botProficiency.profile.spinScale)
         let servePosition: SIMD3<Float>
@@ -37,6 +44,33 @@ extension TableTennisExperienceModel {
         var servePlan: TableTennisShotPlan?
         if autoRally {
             (servePosition, serveVelocity, servePlan) = autoServeState(for: side, spin: serveSpin)
+            // a real serve is a toss followed by a strike at the server's paddle,
+            // not a ball materializing mid-flight. the ball goes up from the
+            // paddle now and the planned velocity is applied at the strike time
+            autoRestartAt = nil
+            pointAnnouncement = nil
+            lastAutoHitter = nil
+            expectedLandingSide = nil
+            receiverReadySide = nil
+            manualPause = false
+            rallyStatus = "\(side.label) toss"
+            resetSimulatedGamePlayers()
+            resetSimulation(
+                position: servePosition,
+                velocity: SIMD3<Float>(0, 1.9, 0),
+                angularVelocity: .zero,
+                contactLabel: "Toss",
+                appliesSpeedScale: false
+            )
+            pendingServeStrike = PendingServeStrike(
+                side: side,
+                velocity: serveVelocity,
+                spin: serveSpin,
+                plan: servePlan,
+                strikeAt: Date().timeIntervalSinceReferenceDate + 0.36
+            )
+            logRally("serve_toss server=\(side.label)")
+            return
         } else {
             servePosition = SIMD3<Float>(
                 side == .left ? -(TableTennisMatchSimulation.tableLength * 0.5 - 0.34) : (TableTennisMatchSimulation.tableLength * 0.5 - 0.34),
@@ -68,7 +102,8 @@ extension TableTennisExperienceModel {
             position: servePosition,
             velocity: serveVelocity,
             angularVelocity: serveSpin,
-            contactLabel: "Serve"
+            contactLabel: "Serve",
+            appliesSpeedScale: !autoRally
         )
         if let servePlan {
             injectReceiverIntercept(for: side.opponent, plan: servePlan, now: Date().timeIntervalSinceReferenceDate)
@@ -84,7 +119,7 @@ extension TableTennisExperienceModel {
         autoRestartAt = nil
         lastAutoHitter = .right
         expectedLandingSide = .left
-        receiverReadySide = .left
+        receiverReadySide = nil
         serveNeedsOwnBounce = false
         crossedNetSinceHit = false
         clearedNetSinceHit = false
@@ -93,19 +128,24 @@ extension TableTennisExperienceModel {
         manualPause = false
         rallyShotCount = 0
         rallyStatus = preservesPhoneHeld ? "Phone Held feed" : "Phone feed"
+        let position = SIMD3<Float>(
+            TableTennisMatchSimulation.tableLength * 0.5 - 0.34,
+            TableTennisMatchSimulation.tableHeight + activeBallRadius + 0.24,
+            randomFloat(-0.18...0.18)
+        )
+        let spin = SIMD3<Float>(
+            -randomFloat(14...26),
+            randomFloat(-8...8),
+            -randomFloat(6...12)
+        )
+        let velocity = playableFeedVelocity(from: position, spin: spin, targetZ: randomFloat(-0.22...0.22))
+        recordGameplayFeed(from: .right, velocity: velocity, spin: spin)
         resetSimulation(
-            position: SIMD3<Float>(
-                TableTennisMatchSimulation.tableLength * 0.5 - 0.34,
-                TableTennisMatchSimulation.tableHeight + activeBallRadius + 0.24,
-                randomFloat(-0.18...0.18)
-            ),
-            velocity: SIMD3<Float>(
-                -randomFloat(1.65...2.10),
-                randomFloat(0.28...0.46),
-                randomFloat(-0.12...0.12)
-            ),
-            angularVelocity: SIMD3<Float>(-randomFloat(14...26), randomFloat(-8...8), -randomFloat(6...12)),
-            contactLabel: rallyStatus
+            position: position,
+            velocity: velocity,
+            angularVelocity: spin,
+            contactLabel: rallyStatus,
+            appliesSpeedScale: false
         )
         logRally(preservesPhoneHeld ? "phone_held_feed target=Left" : "phone_feed target=Left")
     }
@@ -166,9 +206,9 @@ extension TableTennisExperienceModel {
     private func autoServeState(for side: RallySide, spin: SIMD3<Float>) -> (SIMD3<Float>, SIMD3<Float>, TableTennisShotPlan?) {
         let profile = botProficiency.profile
         let servePosition = SIMD3<Float>(
-            side == .left ? -randomFloat(0.34...0.46) : randomFloat(0.34...0.46),
-            TableTennisMatchSimulation.tableHeight + activeBallRadius + 0.025,
-            randomFloat(-0.16...0.16)
+            side == .left ? -randomFloat(1.46...1.54) : randomFloat(1.46...1.54),
+            TableTennisMatchSimulation.tableHeight + 0.26,
+            randomFloat(-0.34...(-0.10))
         )
         let targetZ = randomFloat(-0.38...0.38) + randomFloat((-profile.targetJitter * 0.35)...(profile.targetJitter * 0.35))
         if let plan = plannedCourtShot(

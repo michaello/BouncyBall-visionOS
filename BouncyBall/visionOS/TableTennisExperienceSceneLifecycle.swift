@@ -1,6 +1,8 @@
 #if os(visionOS)
 import SwiftUI
 import RealityKit
+import BouncyBallCore
+import TableTennisPresentation
 import Combine
 import ARKit
 import UIKit
@@ -27,6 +29,19 @@ extension TableTennisExperienceModel {
         buildTrajectoryMarkers(into: root)
         buildProjectedTrajectoryMarkers(into: root)
         buildVisualOnlyEntities(into: root)
+
+        var presentationConfiguration = TableTennisPresentationConfiguration.visionPro
+        presentationConfiguration.prefersAuthoredTable = false
+        presentationConfiguration.targetSurface = .hidden
+        presentationConfiguration.showsGrounding = false
+        presentationConfiguration.showsRobot = true
+        let presentation = TableTennisSceneRenderer(configuration: presentationConfiguration)
+        presentation.rootEntity.position.y = TableTennisMatchSimulation.tableHeight
+        for hiddenName in ["Procedural Table", "Authored Table", "Static Net", "Ball", "Left Paddle", "Right Paddle", "Ball Contact Shadow", "Paddle Contact Shadow"] {
+            presentation.rootEntity.findEntity(named: hiddenName)?.isEnabled = false
+        }
+        presentationRenderer = presentation
+        root.addChild(presentation.rootEntity)
         presentationRenderer?.showsTrainingEffects = false
         buildAttachmentAnchors(into: root)
         configureECSRuntime(on: root)
@@ -36,6 +51,7 @@ extension TableTennisExperienceModel {
         setupSpatialAudio()
         startPaddleObjectTracking()
         resetBall()
+        _ = gameplay.start()
         updateVisualEffects()
         startVisualThermalObservation()
         #if targetEnvironment(simulator)
@@ -56,10 +72,13 @@ extension TableTennisExperienceModel {
         }
         logRally("scene_setup auto=\(autoRally) proficiency=\(botProficiency.rawValue) mode=\(paddleMode.rawValue)")
         startTimer()
+        applyLaunchGameModeIfNeeded()
+        startGameplayProofTourIfRequested()
         startValidationScenarioIfNeeded()
     }
 
     func stopScene() {
+        suspendGameplayProofTour()
         validationTask?.cancel()
         validationTask = nil
         stopPaddleObjectTracking()
@@ -71,6 +90,7 @@ extension TableTennisExperienceModel {
         }
         rootEntity?.removeFromParent()
         rootEntity = nil
+        presentationRenderer = nil
         ballEntity = nil
         clothBallColliderEntity = nil
         paddleProxyEntity = nil
@@ -84,6 +104,62 @@ extension TableTennisExperienceModel {
         projectedTrajectoryMarkers.removeAll()
         decorativeDetailEntities.removeAll()
         resetVisualOnlyEntityReferences()
+    }
+
+    func applyLaunchGameModeIfNeeded() {
+        guard !didApplyLaunchGameMode else { return }
+        didApplyLaunchGameMode = true
+        guard !Self.launchesGameplayProofTour, let mode = Self.launchGameMode else { return }
+        selectGameMode(mode)
+    }
+
+    func startGameplayProofTourIfRequested() {
+        guard Self.launchesGameplayProofTour,
+              gameplayProofTourTask == nil,
+              gameplayProofTourNextIndex < TableTennisGameMode.allCases.count else {
+            return
+        }
+        selectedTab = .match
+        didApplyLaunchGameMode = true
+        gameplayProofTourGeneration &+= 1
+        let generation = gameplayProofTourGeneration
+        let modes = gameplayProofTourModes()
+        gameplayProofTourTask = Task { @MainActor [weak self] in
+            guard let self else { return }
+            while self.gameplayProofTourNextIndex < modes.count {
+                guard !Task.isCancelled, self.rootEntity != nil else { break }
+                let mode = modes[self.gameplayProofTourNextIndex]
+                self.selectGameMode(mode)
+                do {
+                    try await Task.sleep(nanoseconds: 1_100_000_000)
+                    if mode != .servePractice {
+                        self.scriptedHandHit()
+                    }
+                    try await Task.sleep(nanoseconds: Self.gameplayProofTourDwellNanoseconds - 1_100_000_000)
+                } catch {
+                    break
+                }
+                self.gameplayProofTourNextIndex += 1
+            }
+            if self.gameplayProofTourGeneration == generation {
+                self.gameplayProofTourTask = nil
+            }
+        }
+    }
+
+    func suspendGameplayProofTour() {
+        gameplayProofTourGeneration &+= 1
+        gameplayProofTourTask?.cancel()
+        gameplayProofTourTask = nil
+    }
+
+    private func gameplayProofTourModes() -> [TableTennisGameMode] {
+        let modes = TableTennisGameMode.allCases
+        guard let requested = Self.launchGameMode,
+              let startIndex = modes.firstIndex(of: requested) else {
+            return modes
+        }
+        return Array(modes[startIndex...]) + Array(modes[..<startIndex])
     }
 
     func setupHandInputScene(in content: RealityViewContent) {

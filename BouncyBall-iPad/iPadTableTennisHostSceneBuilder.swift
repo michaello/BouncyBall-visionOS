@@ -262,7 +262,9 @@ extension iPadTableTennisHostModel {
     }
 
     func updateProjectedTrajectoryMarkers() {
-        guard showProjectedTrajectory, !projectedTrajectoryMarkers.isEmpty else {
+        guard showProjectedTrajectory,
+              !gameplay.usesPracticeWall,
+              !projectedTrajectoryMarkers.isEmpty else {
             hideProjectedTrajectoryMarkers()
             return
         }

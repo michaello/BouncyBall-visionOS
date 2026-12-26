@@ -2,19 +2,53 @@
 import Foundation
 import SwiftUI
 import RealityKit
+import BouncyBallCore
 
 struct iPadHostStatusPanel: View {
     let model: iPadTableTennisHostModel
 
     var body: some View {
         VStack(alignment: .leading, spacing: 10) {
-            Label("BouncyBall iPad", systemImage: "ipad.landscape")
-                .font(.headline)
+            HStack {
+                Label("BouncyBall", systemImage: "figure.table.tennis")
+                    .font(.headline)
+                Menu {
+                    Picker("Mode", selection: Binding(get: {
+                        model.gameplay.selectedMode
+                    }, set: model.selectGameMode)) {
+                        ForEach(TableTennisGameMode.allCases) { mode in
+                            Label(mode.displayName, systemImage: mode.systemImage)
+                                .tag(mode)
+                                .accessibilityIdentifier("gameModeOption.\(mode.rawValue)")
+                        }
+                    }
+                } label: {
+                    Label(model.gameplay.selectedMode.displayName, systemImage: model.gameplay.selectedMode.systemImage)
+                }
+                .buttonStyle(.borderedProminent)
+                .accessibilityIdentifier("gameModePicker")
+
+                if model.gameplay.selectedMode == .arcadeMatch {
+                    Picker("AI", selection: Binding(get: {
+                        model.gameplay.selectedAI
+                    }, set: { model.gameplay.selectedAI = $0 })) {
+                        ForEach(AIArchetype.allCases) { profile in
+                            Text(profile.rawValue.capitalized)
+                                .tag(profile)
+                                .accessibilityIdentifier("aiArchetypeOption.\(profile.rawValue)")
+                        }
+                    }
+                    .pickerStyle(.menu)
+                    .frame(width: 110)
+                    .accessibilityIdentifier("aiArchetypePicker")
+                }
+            }
             HStack(spacing: 12) {
                 iPadMetric("Input", model.inputMode.rawValue, width: 72)
                 iPadMetric("Status", model.status, width: 76)
                 iPadMetric("Contact", model.lastContact, width: 74)
-                iPadMetric("Score", "\(model.leftScore)-\(model.rightScore)", width: 50)
+                iPadMetric("Game", model.gameplay.scoreLabel, width: 62)
+                iPadMetric("Detail", model.gameplay.detailLabel, width: 72)
                 iPadMetric("Bounces", "\(model.bounceCount)", width: 56)
             }
             if model.showBallDebugHUD {
@@ -39,28 +73,34 @@ struct iPadInputPanel: View {
         VStack(alignment: .leading, spacing: 12) {
             inputModePicker
 
-            switch model.inputMode {
-            case .twoPlayer:
-                iPadTwoPlayerStatusView(model: model)
-            case .debug:
-                iPadDebugStatusView(model: model, isExpanded: inputDetailsExpanded)
-            case .phone:
-                iPadPhoneStatusView(model: model)
-            case .cameraHand:
-                iPadCameraStatusView(model: model, isExpanded: inputDetailsExpanded)
-            case .manual:
-                Text("Manual")
-                    .font(.caption)
-                    .foregroundStyle(.secondary)
+            if model.gameplay.isPlayground {
+                iPadPlaygroundStatusView(model: model)
+            } else {
+                switch model.inputMode {
+                case .twoPlayer:
+                    iPadTwoPlayerStatusView(model: model)
+                case .debug:
+                    iPadDebugStatusView(model: model, isExpanded: inputDetailsExpanded)
+                case .phone:
+                    iPadPhoneStatusView(model: model)
+                case .cameraHand:
+                    iPadCameraStatusView(model: model, isExpanded: inputDetailsExpanded)
+                case .manual:
+                    Text("Touch Hit or connect a motion controller to play.")
+                        .font(.caption)
+                        .foregroundStyle(.secondary)
+                }
             }
 
-            if model.inputMode != .twoPlayer {
+            if !model.gameplay.isPlayground && (model.inputMode == .debug || model.inputMode == .cameraHand) {
                 Divider()
                 iPadGuidedCapturePanel(model: model)
             }
 
-            Divider()
-            iPadBallDebugConfigPanel(model: model)
+            if model.inputMode == .debug || model.inputMode == .cameraHand {
+                Divider()
+                iPadBallDebugConfigPanel(model: model)
+            }
         }
         .padding(12)
         .frame(maxWidth: inputDetailsExpanded ? 660 : 380, alignment: .leading)
@@ -96,6 +136,51 @@ struct iPadInputPanel: View {
     private func toggleInputDetails() {
         withAnimation(.easeInOut(duration: 0.18)) {
             inputDetailsExpanded.toggle()
+        }
+    }
+}
+
+struct iPadPlaygroundStatusView: View {
+    let model: iPadTableTennisHostModel
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 9) {
+            Label("Playground", systemImage: model.gameplay.selectedMode.systemImage)
+                .font(.caption.weight(.semibold))
+            HStack(spacing: 8) {
+                iPadMetric("Score", model.gameplay.scoreLabel, width: 70)
+                iPadMetric("Streak", "\(currentStreak)", width: 70)
+                iPadMetric("Best", "\(model.gameplay.snapshot.bestStreak)", width: 70)
+                if let time = model.gameplay.snapshot.remainingTime {
+                    iPadMetric("Time", String(format: "%.0fs", time), width: 70)
+                }
+            }
+            Text(model.gameplay.lastAnnouncement)
+                .font(.caption2.weight(.medium))
+                .foregroundStyle(.cyan)
+            Text(playgroundInstruction)
+                .font(.caption2)
+                .foregroundStyle(.secondary)
+                .lineLimit(2)
+                .frame(width: 340, alignment: .leading)
+        }
+    }
+
+    private var currentStreak: Int {
+        model.gameplay.selectedMode == .freeWall
+            ? model.gameplay.snapshot.score
+            : model.gameplay.snapshot.streak
+    }
+
+    private var playgroundInstruction: String {
+        switch model.gameplay.selectedMode {
+        case .arcadeMatch: ""
+        case .freeWall: "Keep the ball alive against the wall and build your longest return streak."
+        case .targetPractice: "Aim for the glowing wall target before the timer expires."
+        case .precisionGrid: "Clear all nine wall zones with accurate returns."
+        case .comboRush: "Chain accurate hits to raise the multiplier and trigger bigger effects."
+        case .spinLab: "Match the requested spin using your paddle angle and swing path."
+        case .servePractice: "Land legal serves inside the highlighted service target."
         }
     }
 }

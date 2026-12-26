@@ -130,7 +130,7 @@ extension TableTennisExperienceModel {
         var downwardGain: Float = 1.70
         var basePaddlePosition = SIMD3<Float>(-1.18, TableTennisMatchSimulation.tableHeight + 0.36, 0)
         var xClamp = SIMD2<Float>(-1.72, 0.14)
-        var yClamp = SIMD2<Float>(TableTennisMatchSimulation.tableHeight + 0.01, TableTennisMatchSimulation.tableHeight + 1.08)
+        var yClamp = SIMD2<Float>(TableTennisMatchSimulation.tableHeight + 0.24, TableTennisMatchSimulation.tableHeight + 1.08)
         var zClamp = SIMD2<Float>(
             -TableTennisMatchSimulation.tableWidth * 0.5 - 0.42,
             TableTennisMatchSimulation.tableWidth * 0.5 + 0.42

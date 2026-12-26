@@ -9,12 +9,16 @@ enum TableTennisRealisticMaterials {
     static let tabletop: PhysicallyBasedMaterial = {
         var material = PhysicallyBasedMaterial()
         let tint = UIColor(red: 0.055, green: 0.31, blue: 0.24, alpha: 1)
-        if let texture = try? makeTexture(noiseTexture(base: tint, variation: 0.045, scale: 3), semantic: .color) {
+        if let texture = try? makeTexture(scuffedTabletopColorImage(base: tint), semantic: .color) {
             material.baseColor = .init(tint: .white, texture: .init(texture))
         } else {
             material.baseColor = .init(tint: tint)
         }
-        material.roughness = 0.40
+        if let roughnessTexture = try? makeTexture(tabletopRoughnessImage(), semantic: .raw) {
+            material.roughness = .init(texture: .init(roughnessTexture))
+        } else {
+            material.roughness = 0.40
+        }
         material.metallic = 0.0
         material.clearcoat = 0.35
         material.clearcoatRoughness = 0.28
@@ -51,17 +55,17 @@ enum TableTennisRealisticMaterials {
 
     static let ball: PhysicallyBasedMaterial = {
         var material = PhysicallyBasedMaterial()
-        material.baseColor = .init(tint: UIColor(red: 1.0, green: 0.46, blue: 0.13, alpha: 1))
+        material.baseColor = .init(tint: UIColor(red: 0.93, green: 0.92, blue: 0.89, alpha: 1))
         material.roughness = 0.32
         material.metallic = 0.0
-        material.clearcoat = 0.18
-        material.clearcoatRoughness = 0.42
+        material.clearcoat = 0.15
+        material.clearcoatRoughness = 0.50
         return material
     }()
 
     static func paddleRubber(color: UIColor) -> PhysicallyBasedMaterial {
         var material = PhysicallyBasedMaterial()
-        if let texture = try? makeTexture(noiseTexture(base: color, variation: 0.03, scale: 2), semantic: .color) {
+        if let texture = try? makeTexture(wornRubberColorImage(base: color), semantic: .color) {
             material.baseColor = .init(tint: .white, texture: .init(texture))
         } else {
             material.baseColor = .init(tint: color)
@@ -69,7 +73,7 @@ enum TableTennisRealisticMaterials {
         if let normalTexture = rubberPimpleNormalTexture {
             material.normal = .init(texture: .init(normalTexture))
         }
-        material.roughness = 0.86
+        material.roughness = 0.40
         material.metallic = 0.0
         material.sheen = .init(tint: color.withAlphaComponent(0.35))
         return material
@@ -114,6 +118,81 @@ enum TableTennisRealisticMaterials {
                     base.adjustedBrightness(by: delta).setFill()
                     context.fill(CGRect(x: x, y: y, width: cell, height: cell))
                 }
+            }
+        }
+    }
+
+    // Tabletop paint with faint scuff streaks and a few ball marks, so the
+    // surface is not perfectly uniform.
+    private static func scuffedTabletopColorImage(base: UIColor) -> CGImage {
+        let size = 256
+        let baseImage = noiseTexture(base: base, variation: 0.045, scale: 3)
+        return drawImage(size: size) { context in
+            context.draw(baseImage, in: CGRect(x: 0, y: 0, width: size, height: size))
+            var state: UInt32 = 0x5C0FF5
+            for _ in 0..<22 {
+                state = state &* 1_664_525 &+ 1_013_904_223
+                let x = CGFloat(state % 256)
+                state = state &* 1_664_525 &+ 1_013_904_223
+                let y = CGFloat(state % 256)
+                state = state &* 1_664_525 &+ 1_013_904_223
+                let length = 14 + CGFloat(state % 40)
+                state = state &* 1_664_525 &+ 1_013_904_223
+                let angle = CGFloat(state % 628) / 100.0
+                base.adjustedBrightness(by: 0.05).withAlphaComponent(0.32).setStroke()
+                context.setLineWidth(1)
+                context.move(to: CGPoint(x: x, y: y))
+                context.addLine(to: CGPoint(x: x + cos(angle) * length, y: y + sin(angle) * length))
+                context.strokePath()
+            }
+            for _ in 0..<8 {
+                state = state &* 1_664_525 &+ 1_013_904_223
+                let x = CGFloat(state % 256)
+                state = state &* 1_664_525 &+ 1_013_904_223
+                let y = CGFloat(state % 256)
+                UIColor.white.withAlphaComponent(0.05).setFill()
+                context.fillEllipse(in: CGRect(x: x, y: y, width: 5, height: 5))
+            }
+        }
+    }
+
+    // Grayscale roughness map. Mid gray keeps the lacquer sheen, brighter
+    // streaks read as dull scuffed spots under the clearcoat.
+    private static func tabletopRoughnessImage() -> CGImage {
+        let size = 256
+        return drawImage(size: size) { context in
+            UIColor(white: 0.40, alpha: 1).setFill()
+            context.fill(CGRect(x: 0, y: 0, width: size, height: size))
+            var state: UInt32 = 0xD1FF
+            for _ in 0..<22 {
+                state = state &* 1_664_525 &+ 1_013_904_223
+                let x = CGFloat(state % 256)
+                state = state &* 1_664_525 &+ 1_013_904_223
+                let y = CGFloat(state % 256)
+                state = state &* 1_664_525 &+ 1_013_904_223
+                let length = 14 + CGFloat(state % 40)
+                state = state &* 1_664_525 &+ 1_013_904_223
+                let angle = CGFloat(state % 628) / 100.0
+                UIColor(white: 0.72, alpha: 0.8).setStroke()
+                context.setLineWidth(2)
+                context.move(to: CGPoint(x: x, y: y))
+                context.addLine(to: CGPoint(x: x + cos(angle) * length, y: y + sin(angle) * length))
+                context.strokePath()
+            }
+        }
+    }
+
+    // Rubber base color with a lighter worn zone in the middle, where the ball
+    // strikes most on a real paddle.
+    private static func wornRubberColorImage(base: UIColor) -> CGImage {
+        let size = 256
+        let baseImage = noiseTexture(base: base, variation: 0.03, scale: 2)
+        return drawImage(size: size) { context in
+            context.draw(baseImage, in: CGRect(x: 0, y: 0, width: size, height: size))
+            for step in 0..<5 {
+                let inset = CGFloat(48 + step * 14)
+                base.adjustedBrightness(by: 0.06).withAlphaComponent(0.10).setFill()
+                context.fillEllipse(in: CGRect(x: inset, y: inset, width: 256 - inset * 2, height: 256 - inset * 2))
             }
         }
     }

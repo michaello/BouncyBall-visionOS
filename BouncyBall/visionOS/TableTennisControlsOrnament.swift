@@ -27,6 +27,11 @@ struct TableTennisControlsOrnament: View {
                     .tabItem { Label(TableTennisControlTab.training.rawValue, systemImage: TableTennisControlTab.training.systemImage) }
                     .tag(TableTennisControlTab.training)
 
+                TableTennisReplayLibraryTab(model: model)
+                    .inspectorTabBody()
+                    .tabItem { Label(TableTennisControlTab.replays.rawValue, systemImage: TableTennisControlTab.replays.systemImage) }
+                    .tag(TableTennisControlTab.replays)
+
                 TableTennisPhysicsControlsTab(model: model)
                     .inspectorTabBody()
                     .tabItem { Label(TableTennisControlTab.physics.rawValue, systemImage: TableTennisControlTab.physics.systemImage) }

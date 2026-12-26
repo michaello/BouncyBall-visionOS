@@ -44,8 +44,8 @@ extension TableTennisExperienceModel {
 
     func handPracticeRefeedState(reason: String, from ballPosition: SIMD3<Float>) -> HandPracticeRefeedState {
         let feedPosition = SIMD3<Float>(
-            TableTennisMatchSimulation.tableLength * 0.5 - 0.28,
-            TableTennisMatchSimulation.tableHeight + activeBallRadius + 0.28,
+            TableTennisMatchSimulation.tableLength * 0.5 + 0.11,
+            TableTennisMatchSimulation.tableHeight + 0.30,
             clampFloat(ballPosition.z * 0.35, -0.28, 0.28)
         )
         let feedTarget = SIMD3<Float>(
@@ -191,6 +191,7 @@ extension TableTennisExperienceModel {
             appliesSpeedScale: handAssist != .realistic
         )
         injectBotInterceptAfterHumanHit(now: now)
+        assessProjectedShot(receiver: .right)
         appendHandTraceEvent(
             kind: "handHitApplied",
             status: "Mounted hand",

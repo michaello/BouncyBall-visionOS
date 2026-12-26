@@ -1,6 +1,7 @@
 #if os(visionOS)
 import SwiftUI
 import RealityKit
+import BouncyBallCore
 import TableTennisPresentation
 import Combine
 import ARKit
@@ -12,6 +13,19 @@ import simd
 @Observable
 final class TableTennisExperienceModel {
     private static let launchesAutoRally = ProcessInfo.processInfo.environment["BOUNCYBALL_AUTORALLY"] == "1"
+    static let launchGameMode = ProcessInfo.processInfo.arguments
+        .dropFirst()
+        .compactMap { argument -> TableTennisGameMode? in
+            let prefixes = ["game-mode=", "--game-mode="]
+            guard let prefix = prefixes.first(where: argument.hasPrefix) else { return nil }
+            let rawValue = String(argument.dropFirst(prefix.count))
+            return TableTennisGameMode.allCases.first {
+                $0.rawValue.caseInsensitiveCompare(rawValue) == .orderedSame
+            }
+        }
+        .first
+    static let launchesGameplayProofTour = ProcessInfo.processInfo.arguments.contains("--gameplay-proof-tour")
+    static let gameplayProofTourDwellNanoseconds: UInt64 = 5_000_000_000
     static let launchesVisualProof = ProcessInfo.processInfo.arguments.contains("--visual-proof") ||
         ProcessInfo.processInfo.environment["BOUNCYBALL_VISUAL_PROOF"] == "1"
     static let launchesPhoneHeldProof = ProcessInfo.processInfo.arguments.contains("--phone-held-proof") ||
@@ -42,7 +56,15 @@ final class TableTennisExperienceModel {
         }
     }
     var paused = false
-    var rallyReplayActive = false
+    var gameReplayActive = false
+    var gameReplayPlaying = false
+    var gameReplayPosition: Double = 0
+    var gameReplayDuration: Double = 0
+    var gameReplayRate: Double = 1
+    var gameReplayFrame: TableTennisGameReplayFrame?
+    var gameReplaySummaries: [TableTennisGameReplaySummary] = []
+    var selectedGameReplayID: UUID?
+    var gameReplayStatus = "Recording current game"
     var showTrajectory = false
     var showProjectedTrajectory = false
     var showBallDebugHUD = false
@@ -138,13 +160,19 @@ final class TableTennisExperienceModel {
     var guidedCaptureLastResult = "Not analyzed"
     var guidedCaptureRecordedStepCount = 0
     var latestSnapshot: TableTennisSnapshot?
+    let gameplay = TableTennisGameplayCoordinator(
+        mode: TableTennisExperienceModel.launchGameMode ?? .arcadeMatch
+    )
 
     var handAssist = PaddleAssist.standard
-    let displayScale: Float = 0.35
+    let displayScale: Float = 0.42
     let displayOffset = SIMD3<Float>(0, -0.50, 0)
     let displayRotation = simd_quatf(angle: Float.pi / 2 + 0.32, axis: SIMD3<Float>(0, 1, 0))
     let fixedTimeStep: Float = 1.0 / 120.0
     var simulation = TableTennisMatchSimulation()
+    @ObservationIgnored var presentationRenderer: TableTennisSceneRenderer?
+    @ObservationIgnored var gameplayDeadBallReported = false
+    @ObservationIgnored var nextGameplayFeedAt: TimeInterval?
     var rootEntity: Entity?
     var ballEntity: ModelEntity?
     var clothBallColliderEntity: Entity?
@@ -251,6 +279,19 @@ final class TableTennisExperienceModel {
     var simulatedHandPhaseStart: TimeInterval?
     var simulatedHandSwingStart: TimeInterval?
     @ObservationIgnored var simulatedStrokePlan: SimulatedStrokePlan?
+    struct PendingServeStrike {
+        var side: RallySide
+        var velocity: SIMD3<Float>
+        var spin: SIMD3<Float>
+        var plan: TableTennisShotPlan?
+        var strikeAt: TimeInterval
+    }
+    var pendingServeStrike: PendingServeStrike?
+    var projectedShotReceiver: RallySide?
+    var projectedShotSucceeds: Bool?
+    var appliedProjectedTintSucceeds: Bool?
+    var pendingBotShotError: BotShotError?
+    var pendingBotShotErrorSide: RallySide?
     var autoRandom = SystemRandomNumberGenerator()
     @ObservationIgnored var leftSimulatedPlayerAI = TableTennisSimulatedPlayerAIState()
     @ObservationIgnored var rightSimulatedPlayerAI = TableTennisSimulatedPlayerAIState()
@@ -280,6 +321,14 @@ final class TableTennisExperienceModel {
     @ObservationIgnored let handTraceStore = VisionHandTraceStore()
     @ObservationIgnored let rallyStore = TableTennisRallyRecordStore()
     @ObservationIgnored var rallyReplayer: TableTennisRallyReplayer?
+    @ObservationIgnored let gameReplayStore = TableTennisGameReplayStore()
+    @ObservationIgnored var gameReplayRecorder = TableTennisGameReplayRecorder()
+    @ObservationIgnored var gameReplayPlayer: TableTennisGameReplayPlayer?
+    @ObservationIgnored var gameReplayRecordingElapsed: Double = 0
+    @ObservationIgnored var gameReplayLastSavedAt: Double = 0
+    @ObservationIgnored var gameReplayWasPlayingBeforeScrub = false
+    @ObservationIgnored var gameReplayLivePointAnnouncement: PointAnnouncement?
+    @ObservationIgnored var gameReplayLiveNetImpactFlashRemaining: Float = 0
     @ObservationIgnored var autoReplayChecked = false
     @ObservationIgnored var autoReplayAt: TimeInterval?
     @ObservationIgnored var handTraceSequence: UInt64 = 0
@@ -292,6 +341,10 @@ final class TableTennisExperienceModel {
     @ObservationIgnored var validationTask: Task<Void, Never>?
     @ObservationIgnored var validationNaturalContactPending = false
     @ObservationIgnored var validationNaturalContactObserved = false
+    @ObservationIgnored var gameplayProofTourTask: Task<Void, Never>?
+    @ObservationIgnored var gameplayProofTourNextIndex = 0
+    @ObservationIgnored var gameplayProofTourGeneration: UInt64 = 0
+    @ObservationIgnored var didApplyLaunchGameMode = false
 
     var activeBallRadius: Float {
         TableTennisMatchSimulation.ballRadius * ballRadiusScale
@@ -306,7 +359,46 @@ final class TableTennisExperienceModel {
         handTraceReplayStatus = handTraceRecordingEnabled
             ? "Writing \(handTraceStore.fileURL.lastPathComponent)"
             : "Recording off"
+        gameReplayStore.recoverInterrupted()
+        gameReplaySummaries = gameReplayStore.loadSummaries()
+        beginGameReplayRecording()
         applySimulatorLaunchOverrides()
+    }
+
+    var displayedLeftScore: Int {
+        gameReplayFrame?.leftScore ?? leftScore
+    }
+
+    var displayedRightScore: Int {
+        gameReplayFrame?.rightScore ?? rightScore
+    }
+
+    var displayedRallyStatus: String {
+        gameReplayFrame?.rallyStatus ?? rallyStatus
+    }
+
+    var displayedLastContact: String {
+        gameReplayFrame?.lastContact ?? lastContact
+    }
+
+    var displayedContactCount: Int {
+        gameReplayFrame?.contactCount ?? contactCount
+    }
+
+    var displayedGameScoreLabel: String {
+        guard let frame = gameReplayFrame else { return gameplay.scoreLabel }
+        if frame.gameplay.mode == TableTennisGameMode.arcadeMatch.rawValue {
+            return "\(frame.gameplay.score) : \(frame.gameplay.secondaryScore)"
+        }
+        return "\(frame.gameplay.score)"
+    }
+
+    var displayedRallyShotCount: Int {
+        gameReplayFrame?.rallyShotCount ?? rallyShotCount
+    }
+
+    var displayedAnnouncement: String {
+        gameReplayFrame?.pointAnnouncement?.reason ?? gameplay.lastAnnouncement
     }
 
     func applySimulatorLaunchOverrides() {

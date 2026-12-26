@@ -166,8 +166,10 @@ extension TableTennisExperienceModel {
             appendHandTraceEvent(kind: "handHitArming", status: source, note: "neutral reset")
         }
         let streams = mountedHandPoseStreams(rawWorldPose: pose, rawTablePose: rawTablePose, timestamp: timestamp)
-        let hitPose = streams.hit
-        let renderPose = streams.render
+        var hitPose = streams.hit
+        var renderPose = streams.render
+        hitPose.position = clampedPaddlePositionAboveTable(hitPose.position)
+        renderPose.position = clampedPaddlePositionAboveTable(renderPose.position)
         updateImmersiveHandVisuals(pose: pose, source: source)
 
         let dt = max(Float(timestamp - (lastMountedHandPaddleTime ?? timestamp)), 0.001)

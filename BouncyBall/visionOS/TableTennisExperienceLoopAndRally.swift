@@ -15,13 +15,20 @@ extension TableTennisExperienceModel {
 
     func stepFrame(now: TimeInterval = Date().timeIntervalSinceReferenceDate) {
         checkAutoReplayTrigger(now: now)
-        if rallyReplayActive {
-            guard !paused else {
-                updateVisualEffects()
-                return
-            }
-            stepRallyReplayFrame(now: now)
+        if gameReplayActive {
+            stepGameReplayFrame()
             return
+        }
+        _ = gameplay.tick(delta: Double(fixedTimeStep))
+        if let feedAt = nextGameplayFeedAt, now >= feedAt {
+            nextGameplayFeedAt = nil
+            if gameplay.isPlayground {
+                servePlaygroundFeed()
+            } else if paddleMode.usesHandMatchFlow && !autoRally {
+                serveHumanMatchFeed()
+            } else {
+                serve()
+            }
         }
         updatePhoneController(now: now)
         updateHandTraceReplay(now: now)
@@ -48,6 +55,7 @@ extension TableTennisExperienceModel {
 
         guard !paused else {
             updateVisualEffects()
+            updateGameplayPresentation(now: now)
             return
         }
         let previousPosition = simulation.position
@@ -57,6 +65,8 @@ extension TableTennisExperienceModel {
             resolveAutoRallyPaddleBlocks(previousPosition: previousPosition)
         }
         syncScene(events: events, now: now)
+        processGameplay(events, now: now)
+        updateGameplayPresentation(now: now)
         appendSimulationNetContactTrace(beforePosition: previousPosition, beforeVelocity: previousVelocity, events: events)
         updatePaddleVisibility()
         if paddleMode == .phoneController {
@@ -77,6 +87,8 @@ extension TableTennisExperienceModel {
             updateHandMatchRally(events: events, now: now)
         }
         updateHandPracticeBallRecovery(now: now)
+        gameReplayRecordingElapsed += Double(fixedTimeStep)
+        captureGameReplayFrame()
     }
 
     func appendSimulationNetContactTrace(

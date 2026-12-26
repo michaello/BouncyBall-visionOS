@@ -209,10 +209,12 @@ final class BouncyPaddlePeerConnection: @unchecked Sendable {
     }
 
     private static func isMotionSample(_ message: BouncyPaddleMessage) -> Bool {
-        if case .motionSample = message {
+        switch message {
+        case .motionSample, .motionBatch:
             return true
+        default:
+            return false
         }
-        return false
     }
 
     private static func messageName(_ message: BouncyPaddleMessage) -> String {
@@ -229,6 +231,16 @@ final class BouncyPaddlePeerConnection: @unchecked Sendable {
             "latencyProbe"
         case .hapticPulse:
             "hapticPulse"
+        case .streamStarted:
+            "streamStarted"
+        case .motionBatch:
+            "motionBatch"
+        case .streamEnded:
+            "streamEnded"
+        case .command(let command):
+            "command.\(command.event.rawValue)"
+        case .commandResult:
+            "commandResult"
         }
     }
 

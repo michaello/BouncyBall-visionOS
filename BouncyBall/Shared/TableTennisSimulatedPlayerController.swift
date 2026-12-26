@@ -94,6 +94,7 @@ struct TableTennisSimulatedPlayerConfiguration {
     var paddleFaceContactDistance: Float
     var paddleBladeHalfHeight: Float
     var paddleBladeHalfWidth: Float
+    var ballRadius: Float = 0.02
     var hitCooldown: TimeInterval
     var incomingVelocityThreshold: Float
     // a ball slower than this will die before it can be returned. the player stands ready instead of chasing it
@@ -133,9 +134,44 @@ struct TableTennisSimulatedPlayerUpdate {
 }
 
 struct TableTennisSimulatedPlayerAIState {
+    // randomness lives inside the state so a value copy replays the exact same
+    // future rolls. the projected-shot verdict replays a copy of this struct and
+    // must see the same decisions the live player will make
+    private struct SeededRandomGenerator: RandomNumberGenerator {
+        var state: UInt64
+        mutating func next() -> UInt64 {
+            state &+= 0x9E3779B97F4A7C15
+            var z = state
+            z = (z ^ (z >> 30)) &* 0xBF58476D1CE4E5B9
+            z = (z ^ (z >> 27)) &* 0x94D049BB133111EB
+            return z ^ (z >> 31)
+        }
+    }
+    private var rng = SeededRandomGenerator(state: UInt64.random(in: .min ... .max))
+
     private struct InterceptPlan {
         var position: SIMD3<Float>
         var time: Float
+        // ball velocity at the intercept point, used to correct the contact for
+        // the paddle's depth offset off its base plane
+        var velocity: SIMD3<Float>? = nil
+    }
+
+    // the paddle rarely stands exactly on its base plane: depth jitter and step-in
+    // shift it along x. the ball's height and arrival time at the shifted depth
+    // differ from the plane values, so extrapolate the flight to the actual depth
+    private static func depthCorrected(
+        intercept: InterceptPlan,
+        toX paddleX: Float,
+        gravity: Float
+    ) -> (position: SIMD3<Float>, timeDelta: Float) {
+        guard let velocity = intercept.velocity, abs(velocity.x) > 0.25 else {
+            return (SIMD3<Float>(paddleX, intercept.position.y, intercept.position.z), 0)
+        }
+        let dt = min(max((paddleX - intercept.position.x) / velocity.x, -0.30), 0.30)
+        let y = intercept.position.y + velocity.y * dt - 0.5 * gravity * dt * dt
+        let z = intercept.position.z + velocity.z * dt
+        return (SIMD3<Float>(paddleX, y, z), dt)
     }
 
     var phase: TableTennisSimulatedPlayerPhase = .ready
@@ -227,6 +263,7 @@ struct TableTennisSimulatedPlayerAIState {
     mutating func applyExternalIntercept(
         side: TableTennisSimulatedPlayerSide,
         position: SIMD3<Float>,
+        velocity: SIMD3<Float>? = nil,
         contactAt: TimeInterval,
         now: TimeInterval,
         configuration: TableTennisSimulatedPlayerConfiguration
@@ -242,7 +279,8 @@ struct TableTennisSimulatedPlayerAIState {
                 clampFloatShared(position.y + configuration.paddleCenterYOffset, configuration.minY, configuration.maxY),
                 clampFloatShared(position.z, configuration.minZ, configuration.maxZ)
             ),
-            time: Float(max(contactAt - now, 0.01))
+            time: Float(max(contactAt - now, 0.01)),
+            velocity: velocity
         )
         beginPlan(side: side, intercept: intercept, now: now, configuration: configuration)
         externalPlanUntil = contactAt + 0.30
@@ -344,23 +382,29 @@ struct TableTennisSimulatedPlayerAIState {
         configuration: TableTennisSimulatedPlayerConfiguration
     ) {
         phase = .tracking
-        currentPlanDepthOffset = Float.random(in: configuration.planDepthJitter) * configuration.backAwayFromNetSign
-        targetPosition = intercept.position
-        targetPosition.x += currentPlanDepthOffset
-        plannedContactAt = now + TimeInterval(intercept.time)
-        reactionReadyAt = now + TimeInterval(Float.random(in: configuration.reactionDelay))
+        currentPlanDepthOffset = Float.random(in: configuration.planDepthJitter, using: &rng) * configuration.backAwayFromNetSign
+        let corrected = Self.depthCorrected(
+            intercept: intercept,
+            toX: intercept.position.x + currentPlanDepthOffset,
+            gravity: configuration.gravity
+        )
+        targetPosition = corrected.position
+        targetPosition.y = clampFloatShared(targetPosition.y, configuration.minY, configuration.maxY)
+        targetPosition.z = clampFloatShared(targetPosition.z, configuration.minZ, configuration.maxZ)
+        plannedContactAt = now + TimeInterval(intercept.time + corrected.timeDelta)
+        reactionReadyAt = now + TimeInterval(Float.random(in: configuration.reactionDelay, using: &rng))
         phaseStartedAt = now
-        aimErrorZ = Float.random(in: configuration.aimErrorZ)
-        backswingDepth = Float.random(in: configuration.backswingDepth)
-        swingArcHeight = Float.random(in: 0.018...0.052)
-        swingArcZ = Float.random(in: -0.032...0.032)
-        movementSpeedScale = Float.random(in: configuration.movementSpeedScale)
-        shotSpeed = Float.random(in: configuration.shotSpeed)
-        shotLift = Float.random(in: configuration.shotLift)
+        aimErrorZ = Float.random(in: configuration.aimErrorZ, using: &rng)
+        backswingDepth = Float.random(in: configuration.backswingDepth, using: &rng)
+        swingArcHeight = Float.random(in: 0.008...0.024, using: &rng)
+        swingArcZ = Float.random(in: -0.016...0.016, using: &rng)
+        movementSpeedScale = Float.random(in: configuration.movementSpeedScale, using: &rng)
+        shotSpeed = Float.random(in: configuration.shotSpeed, using: &rng)
+        shotLift = Float.random(in: configuration.shotLift, using: &rng)
         shotSpin = SIMD3<Float>(
-            -side.forwardX * Float.random(in: configuration.spinXMagnitude),
-            Float.random(in: configuration.spinY),
-            side.forwardX * Float.random(in: configuration.spinZ)
+            -side.forwardX * Float.random(in: configuration.spinXMagnitude, using: &rng),
+            Float.random(in: configuration.spinY, using: &rng),
+            side.forwardX * Float.random(in: configuration.spinZ, using: &rng)
         )
         hasActivePlan = true
     }
@@ -372,11 +416,14 @@ struct TableTennisSimulatedPlayerAIState {
     ) {
         guard phase == .tracking || phase == .backswing else { return }
         let blend: Float = phase == .tracking ? 0.16 : 0.045
-        var adjusted = intercept.position
-        adjusted.x += currentPlanDepthOffset
-        targetPosition += (adjusted - targetPosition) * blend
+        let corrected = Self.depthCorrected(
+            intercept: intercept,
+            toX: intercept.position.x + currentPlanDepthOffset,
+            gravity: configuration.gravity
+        )
+        targetPosition += (corrected.position - targetPosition) * blend
         let contactBlend: Double = phase == .tracking ? 0.16 : 0.05
-        plannedContactAt += (now + TimeInterval(intercept.time) - plannedContactAt) * contactBlend
+        plannedContactAt += (now + TimeInterval(intercept.time + corrected.timeDelta) - plannedContactAt) * contactBlend
         targetPosition.y = clampFloatShared(targetPosition.y, configuration.minY, configuration.maxY)
         targetPosition.z = clampFloatShared(targetPosition.z, configuration.minZ, configuration.maxZ)
     }
@@ -394,12 +441,20 @@ struct TableTennisSimulatedPlayerAIState {
             guard now >= reactionReadyAt else { return readyPosition(configuration: configuration) }
             let leadTime = max(0, Float(plannedContactAt - now))
             let settle = 1 - smoothStep(leadTime / max(configuration.maxPlanLeadTime, 0.001))
+            // feet move early, the arm lifts late: hold the paddle near ready
+            // height until the ball is about half a second away, then raise or
+            // drop it to the contact height. hovering at a high intercept for
+            // seconds reads as robotic
+            let heightApproach = 1 - smoothStep(min(leadTime / 0.85, 1))
+            let readyY = readyPosition(configuration: configuration).y
+            var held = targetPosition
+            held.y = readyY + (targetPosition.y - readyY) * (0.30 + 0.70 * heightApproach)
             let loadOffset = SIMD3<Float>(
                 -side.forwardX * (0.018 + 0.035 * settle),
                 -0.018 * settle,
                 swingArcZ * 0.35
             )
-            return targetPosition + loadOffset
+            return held + loadOffset
         case .backswing:
             return targetPosition - SIMD3<Float>(side.forwardX * backswingDepth, -swingArcHeight * 0.45, -swingArcZ * 0.5)
         case .swing:
@@ -446,10 +501,12 @@ struct TableTennisSimulatedPlayerAIState {
         let faceDistance = abs(ballPosition.x - paddlePosition.x)
         guard faceDistance <= configuration.paddleFaceContactDistance else { return false }
 
+        // contact happens when the ball surface reaches the blade, so the reach
+        // ellipse is the blade plus the ball radius
         let vertical = abs(ballPosition.y - paddlePosition.y)
         let lateral = abs(ballPosition.z - paddlePosition.z)
-        let normalizedY = vertical / max(configuration.paddleBladeHalfHeight, 0.001)
-        let normalizedZ = lateral / max(configuration.paddleBladeHalfWidth, 0.001)
+        let normalizedY = vertical / max(configuration.paddleBladeHalfHeight + configuration.ballRadius, 0.001)
+        let normalizedZ = lateral / max(configuration.paddleBladeHalfWidth + configuration.ballRadius, 0.001)
         return normalizedY * normalizedY + normalizedZ * normalizedZ <= 1
     }
 
@@ -466,7 +523,12 @@ struct TableTennisSimulatedPlayerAIState {
             clampFloatShared(predictedY + configuration.paddleCenterYOffset, configuration.minY, configuration.maxY),
             clampFloatShared(predictedZ, configuration.minZ, configuration.maxZ)
         )
-        return InterceptPlan(position: position, time: time)
+        let arrivalVelocity = SIMD3<Float>(
+            ballVelocity.x,
+            ballVelocity.y - configuration.gravity * time,
+            ballVelocity.z
+        )
+        return InterceptPlan(position: position, time: time, velocity: arrivalVelocity)
     }
 
     private func timeToPaddle(
@@ -493,9 +555,9 @@ struct TableTennisSimulatedPlayerAIState {
 
     private mutating func refreshReadiness(configuration: TableTennisSimulatedPlayerConfiguration) {
         readyOffset = SIMD3<Float>(
-            Float.random(in: configuration.readyDepthJitter) * configuration.backAwayFromNetSign,
-            Float.random(in: configuration.readyYJitter),
-            Float.random(in: configuration.readyZJitter)
+            Float.random(in: configuration.readyDepthJitter, using: &rng) * configuration.backAwayFromNetSign,
+            Float.random(in: configuration.readyYJitter, using: &rng),
+            Float.random(in: configuration.readyZJitter, using: &rng)
         )
     }
 

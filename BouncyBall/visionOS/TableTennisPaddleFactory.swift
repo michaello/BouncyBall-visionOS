@@ -6,8 +6,22 @@ import simd
 
 enum TableTennisPaddleFactory {
     // A scanned paddle placed in RealityKitContent as AuthoredPaddle replaces the
-    // procedural visual parts. Alignment: blade centered at the origin, handle down
-    // -Y, striking face normal along Z, real-world size in meters.
+    // procedural visual parts.
+    //
+    // How to produce the scan (about 15 minutes, one time):
+    // 1. On an iPhone, open the Reality Composer app (free on the App Store) and
+    //    choose Object Capture. Any Object Capture app works the same way.
+    // 2. Scan the real paddle on a plain surface in good light. Walk the full
+    //    circle around it and flip it when prompted so both rubbers are captured.
+    // 3. AirDrop the resulting .usdz to the Mac.
+    // 4. Add it to Packages/RealityKitContent/Sources/RealityKitContent/
+    //    RealityKitContent.rkassets/ named AuthoredPaddle (open the .rkassets in
+    //    Reality Composer Pro and drag the file in, then rename the root prim).
+    //
+    // Required alignment for the asset: blade centered at the origin, handle down
+    // -Y, striking face normal along Z, real-world size in meters. If the raw scan
+    // is oriented differently, wrap it in a parent transform inside Reality
+    // Composer Pro rather than editing this code.
     private static let authoredPaddleTemplate: Entity? =
         try? Entity.load(named: "AuthoredPaddle", in: realityKitContentBundle)
 

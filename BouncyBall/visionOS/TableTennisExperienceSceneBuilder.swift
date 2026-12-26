@@ -94,6 +94,11 @@ extension TableTennisExperienceModel {
         // The simulation still has floor collision; rendering it here reads like a second table in a volumetric window.
     }
 
+    // The bundled AuthoredTable.usda can be replaced with an Object Capture scan
+    // of a real table: scan it with the iPhone Reality Composer app, AirDrop the
+    // .usdz to the Mac, and swap it into RealityKitContent.rkassets under the
+    // name AuthoredTable. Alignment: table centered at the origin, playing
+    // surface up, long side along X, real-world size in meters.
     func loadAuthoredTableVisualEntity() -> Entity? {
         do {
             #if DEBUG && targetEnvironment(simulator)
@@ -219,14 +224,14 @@ extension TableTennisExperienceModel {
     }
 
     func addBallRotationMarkers(to ball: Entity) {
-        let whiteMaterial = SimpleMaterial(color: UIColor.white.withAlphaComponent(0.94), roughness: 0.12, isMetallic: false)
-        let inkMaterial = SimpleMaterial(color: UIColor(red: 0.12, green: 0.08, blue: 0.035, alpha: 1), roughness: 0.2, isMetallic: false)
-        let radius = TableTennisMatchSimulation.ballRadius * 1.04
+        let crimsonMaterial = SimpleMaterial(color: UIColor(red: 0.42, green: 0.035, blue: 0.04, alpha: 0.85), roughness: 0.45, isMetallic: false)
+        let inkMaterial = SimpleMaterial(color: UIColor(red: 0.07, green: 0.065, blue: 0.06, alpha: 0.85), roughness: 0.48, isMetallic: false)
+        let radius = TableTennisMatchSimulation.ballRadius * 1.015
         let markers: [(SIMD3<Float>, Float, SimpleMaterial)] = [
-            (normalize(SIMD3<Float>(0.92, 0.36, 0.14)) * radius, 0.0042, whiteMaterial),
-            (normalize(SIMD3<Float>(-0.28, 0.86, 0.42)) * radius, 0.0034, whiteMaterial),
-            (normalize(SIMD3<Float>(0.18, -0.40, 0.90)) * radius, 0.0036, inkMaterial),
-            (normalize(SIMD3<Float>(-0.76, -0.18, -0.48)) * radius, 0.0028, inkMaterial)
+            (normalize(SIMD3<Float>(0.92, 0.36, 0.14)) * radius, 0.0016, crimsonMaterial),
+            (normalize(SIMD3<Float>(-0.28, 0.86, 0.42)) * radius, 0.0012, crimsonMaterial),
+            (normalize(SIMD3<Float>(0.18, -0.40, 0.90)) * radius, 0.0014, inkMaterial),
+            (normalize(SIMD3<Float>(-0.76, -0.18, -0.48)) * radius, 0.0011, inkMaterial)
         ]
 
         for (index, marker) in markers.enumerated() {
@@ -236,11 +241,11 @@ extension TableTennisExperienceModel {
             ball.addChild(dot)
         }
 
-        let ringRadius = TableTennisMatchSimulation.ballRadius * 1.045
-        for index in 0..<9 {
-            let angle = Float(index) / 9.0 * Float.pi * 2
-            let material = index.isMultiple(of: 3) ? inkMaterial : whiteMaterial
-            let dot = ModelEntity(mesh: .generateSphere(radius: index.isMultiple(of: 3) ? 0.0036 : 0.0024), materials: [material])
+        let ringRadius = TableTennisMatchSimulation.ballRadius * 1.018
+        for index in 0..<12 {
+            let angle = Float(index) / 12.0 * Float.pi * 2
+            let material = index.isMultiple(of: 4) ? crimsonMaterial : inkMaterial
+            let dot = ModelEntity(mesh: .generateSphere(radius: index.isMultiple(of: 4) ? 0.0013 : 0.0009), materials: [material])
             dot.name = "Ball Spin Ring \(index + 1)"
             dot.position = SIMD3<Float>(cos(angle) * ringRadius, sin(angle) * ringRadius * 0.20, sin(angle) * ringRadius)
             ball.addChild(dot)
@@ -356,11 +361,26 @@ extension TableTennisExperienceModel {
         }
     }
 
+    // blue when the receiver will return the shot in flight, subtle red when the
+    // shot ends the point. materials only change when the verdict changes
+    func applyProjectedTrajectoryTint() {
+        guard appliedProjectedTintSucceeds != projectedShotSucceeds else { return }
+        appliedProjectedTintSucceeds = projectedShotSucceeds
+        let color = projectedShotSucceeds == false
+            ? UIColor(red: 1.0, green: 0.38, blue: 0.32, alpha: 0.52)
+            : UIColor(red: 0.18, green: 0.74, blue: 1.0, alpha: 0.66)
+        let material = SimpleMaterial(color: color, roughness: 0.22, isMetallic: false)
+        for marker in projectedTrajectoryMarkers {
+            marker.model?.materials = [material]
+        }
+    }
+
     func updateProjectedTrajectoryMarkers() {
         guard showProjectedTrajectory, !projectedTrajectoryMarkers.isEmpty else {
             hideProjectedTrajectoryMarkers()
             return
         }
+        applyProjectedTrajectoryTint()
 
         var projection = simulation
         projection.setBallRadius(activeBallRadius)
@@ -404,8 +424,8 @@ extension TableTennisExperienceModel {
 
         let keyLight = Entity()
         keyLight.name = "Table Key Spotlight"
-        keyLight.position = SIMD3<Float>(-0.85, TableTennisMatchSimulation.tableHeight + 1.20, -0.85)
-        keyLight.components.set(SpotLightComponent(color: .white, intensity: 1050, innerAngleInDegrees: 34, outerAngleInDegrees: 58, attenuationRadius: 4.0))
+        keyLight.position = SIMD3<Float>(-0.45, TableTennisMatchSimulation.tableHeight + 1.45, -0.35)
+        keyLight.components.set(SpotLightComponent(color: .white, intensity: 1450, innerAngleInDegrees: 42, outerAngleInDegrees: 64, attenuationRadius: 4.2))
         visualKeyLightEntity = keyLight
         configureRealityKit27SpotlightEffects(on: keyLight)
         keyLight.look(at: SIMD3<Float>(0, TableTennisMatchSimulation.tableHeight + 0.05, 0), from: keyLight.position, relativeTo: lightingRoot)
@@ -414,7 +434,7 @@ extension TableTennisExperienceModel {
         let fillLight = Entity()
         fillLight.name = "Table Fill Directional Light"
         fillLight.position = SIMD3<Float>(0.90, TableTennisMatchSimulation.tableHeight + 0.80, 0.70)
-        fillLight.components.set(DirectionalLightComponent(color: .white, intensity: 240))
+        fillLight.components.set(DirectionalLightComponent(color: .white, intensity: 180))
         fillLight.look(at: SIMD3<Float>(0, TableTennisMatchSimulation.tableHeight + 0.12, 0), from: fillLight.position, relativeTo: lightingRoot)
         lightingRoot.addChild(fillLight)
     }
@@ -612,8 +632,7 @@ extension TableTennisExperienceModel {
         if #available(visionOS 27.0, *) {
             realityKit27VisualAPIsAvailable = true
             nativeLightmapAPIsAvailable = true
-            let bakeTypeCount = LightmapResource.BakeType.allCases.count
-            visualLightmapStatus = authoredTableVisualLoaded ? "API ready \(bakeTypeCount)" : "API ready, no asset"
+            visualLightmapStatus = authoredTableVisualLoaded ? "API ready" : "API ready, no asset"
         }
         #endif
     }

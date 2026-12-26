@@ -1,6 +1,8 @@
 #if !os(visionOS)
 import SwiftUI
 import RealityKit
+import BouncyBallCore
+import TableTennisPresentation
 import UIKit
 import os
 import simd
@@ -41,6 +43,16 @@ extension iPadTableTennisHostModel {
     func applyHit(direction: SIMD3<Float>, speed: Float, spin: SIMD3<Float>, label: String) {
         let adjustedSpeed = scaledHitSpeed(speed)
         simulation.applyHandHit(direction: direction, speed: adjustedSpeed, spin: spin)
+        gameplayDeadBallReported = false
+        _ = gameplay.send(.paddleHit(.init(
+            hitter: direction.x >= 0 ? .left : .right,
+            speed: Double(adjustedSpeed),
+            spin: .init(x: Double(spin.x), y: Double(spin.y), z: Double(spin.z)),
+            paddleVelocity: .init(x: Double(direction.x * adjustedSpeed), y: Double(direction.y * adjustedSpeed), z: Double(direction.z * adjustedSpeed))
+        )))
+        let now = Date().timeIntervalSinceReferenceDate
+        presentationRenderer?.handle(.paddleHit(position: simulation.position, intensity: min(max(adjustedSpeed / 5.5, 0.25), 1), time: now))
+        watchRelay?.sendHaptic(intensity: min(max(adjustedSpeed / 5.5, 0.25), 1))
         paused = false
         lastContact = label
         status = label

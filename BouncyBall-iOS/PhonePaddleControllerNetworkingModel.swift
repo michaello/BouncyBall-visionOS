@@ -43,7 +43,10 @@ extension PhonePaddleControllerModel {
             handleLatencyProbe(probe)
         case .hapticPulse(let pulse):
             playHitHaptic(pulse)
-        case .controllerState, .motionSample:
+        case .command(let command):
+            handle(.controllerEvent(command.event))
+        case .controllerState, .motionSample, .streamStarted, .motionBatch, .streamEnded,
+             .commandResult:
             break
         }
     }
