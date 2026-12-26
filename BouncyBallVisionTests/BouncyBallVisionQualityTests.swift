@@ -7,6 +7,38 @@ import simd
 
 @MainActor
 final class BouncyBallVisionQualityTests: XCTestCase {
+    func testPhonePaddleMirrorsGripAcrossCalibration() {
+        let zero = BouncyPaddleVector3(x: 0, y: 0, z: 0)
+        let top = SIMD3<Float>(0, 1, 0)
+        let screen = SIMD3<Float>(0, 0, 1)
+        let right = SIMD3<Float>(1, 0, 0)
+        let portrait = simd_quatf(angle: .pi / 2, axis: right)
+        for heading: Float in [-2.2, 0, 1.75] {
+            let facing = simd_quatf(angle: heading, axis: screen) * portrait
+            for roll: Float in [0, -.pi / 2, .pi / 4, .pi] {
+                let grip = facing * simd_quatf(angle: roll, axis: screen)
+                var sample = BouncyPaddleMotionSample(
+                    sequence: 1, timestamp: 0, attitudeQuaternion: .init(grip),
+                    rotationRate: zero, userAcceleration: zero, gravity: .init(grip.inverse.act(-screen)))
+                // Calibrating with the phone tilted must preserve the physical tilt.
+                sample.sweepCenter = .init(grip)
+                let paddle = sample.paddleOrientation(reference: facing)
+                XCTAssertLessThan(simd_distance(paddle.act(top), [0, cos(roll), -sin(roll)]), 0.0001)
+                XCTAssertLessThan(simd_distance(paddle.act(screen), -right), 0.0001)
+                sample.attitudeQuaternion = .init(facing)
+                XCTAssertLessThan(simd_distance(sample.paddleOrientation(reference: grip).act(top), top), 0.0001)
+            }
+            for pitch: Float in [-.pi / 2, -0.35, 0.45] {
+                let grip = facing * simd_quatf(angle: pitch, axis: right)
+                let sample = BouncyPaddleMotionSample(
+                    sequence: 1, timestamp: 0, attitudeQuaternion: .init(grip),
+                    rotationRate: zero, userAcceleration: zero, gravity: .init(grip.inverse.act(-screen)))
+                let paddle = sample.paddleOrientation(reference: facing)
+                XCTAssertLessThan(simd_distance(paddle.act(screen), [-cos(pitch), -sin(pitch), 0]), 0.0001)
+            }
+        }
+    }
+
     func testVisualSceneGraphHasGeneratedLightingAndSingleStrikePaddle() {
         let model = TableTennisExperienceModel()
         let root = Entity()

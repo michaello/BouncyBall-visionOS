@@ -97,7 +97,7 @@ struct PhonePaddleMotionCard: View {
                 .font(.system(size: 90))
                 .foregroundStyle(model.isMotionRunning ? .green : .secondary)
                 .rotationEffect(.radians(Double(model.simulatedTilt)))
-                .offset(x: CGFloat(model.simulatedTilt) * 230)
+                .offset(x: CGFloat(max(-0.30, min(0.30, model.simulatedTilt))) * 230)
             #else
             Image(systemName: "figure.table.tennis")
                 .font(.system(size: 96, weight: .semibold))

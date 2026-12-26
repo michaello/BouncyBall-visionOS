@@ -11,6 +11,7 @@ final class PhonePaddleControllerModel {
     #if DEBUG && targetEnvironment(simulator)
     @ObservationIgnored var simulatedMotion: Task<Void, Never>?
     var simulatedTilt: Float = 0
+    @ObservationIgnored var proofStart: TimeInterval?
     #endif
     enum Step: String {
         case center = "Set center"
@@ -179,6 +180,11 @@ final class PhonePaddleControllerModel {
     }
 
     func sendServe() {
+        #if DEBUG && targetEnvironment(simulator)
+        if ProcessInfo.processInfo.arguments.contains("--orientation-proof") {
+            proofStart = ProcessInfo.processInfo.systemUptime
+        }
+        #endif
         sendCommand(.serve, label: "Serve")
     }
 

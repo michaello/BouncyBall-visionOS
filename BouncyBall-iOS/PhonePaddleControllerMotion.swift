@@ -24,12 +24,22 @@ extension PhonePaddleControllerModel {
 
     private func sendSimulatedMotion(elapsed: TimeInterval) {
         let phase = Float(elapsed) * 2.4
-        let angle: Float = switch step {
+        var angle: Float = switch step {
         case .center: 0.04
         case .left: -0.21
         case .right: 0.32
         case nil: 0.28 * sin(phase)
         }
+        if let proofStart, step == nil {
+            switch ProcessInfo.processInfo.systemUptime - proofStart {
+            case 2..<4: angle = .pi / 2
+            case 6..<8: angle = -.pi / 4
+            default: angle = 0
+            }
+        }
+        // The handset is upright in the Z-up Core Motion reference frame.
+        let portrait = simd_quatf(angle: .pi / 2, axis: [1, 0, 0])
+        let pose = portrait * simd_quatf(angle: -angle, axis: [0, 0, 1])
         // A short forward swing each time the handset crosses the middle.
         let sweep: Float = step == nil ? cos(phase) : 0
         let forward = pow(abs(sweep), 8) * 1.6
@@ -38,7 +48,7 @@ extension PhonePaddleControllerModel {
         let sample = BouncyPaddleMotionSample(
             sequence: samplesSent,
             timestamp: Date().timeIntervalSinceReferenceDate,
-            attitudeQuaternion: .init(ix: 0, iy: 0, iz: -sin(angle / 2), r: cos(angle / 2)),
+            attitudeQuaternion: .init(pose),
             rotationRate: .init(x: 0, y: 0, z: -0.28 * 2.4 * sweep),
             userAcceleration: .init(x: 0, y: 0, z: -forward),
             gravity: .init(x: sin(angle), y: -cos(angle), z: 0)
@@ -89,6 +99,7 @@ extension PhonePaddleControllerModel {
         #if DEBUG && targetEnvironment(simulator)
         simulatedMotion?.cancel()
         simulatedMotion = nil
+        proofStart = nil
         simulatedTilt = 0
         #endif
         clearCalibration()
@@ -114,11 +125,7 @@ extension PhonePaddleControllerModel {
     private func transmit(_ raw: BouncyPaddleMotionSample) {
         latest = raw
         var sample = raw
-        if let step {
-            if step != .center, let centerPose {
-                sample.attitudeQuaternion = centerPose.attitudeQuaternion
-                sample.gravity = centerPose.gravity
-            }
+        if step != nil {
             sample.rotationRate = .init(x: 0, y: 0, z: 0)
             sample.userAcceleration = .init(x: 0, y: 0, z: 0)
             sample.calibratedLateral = 0

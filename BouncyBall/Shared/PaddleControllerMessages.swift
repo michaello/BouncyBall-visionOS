@@ -89,6 +89,28 @@ struct BouncyPaddleMotionSample: Codable, Equatable, Sendable {
     var sweepCenter: BouncyPaddleQuaternion? = nil
 }
 
+extension BouncyPaddleMotionSample {
+    /// Core Motion uses Z up. At the near end of the table, right is +Z,
+    /// up is +Y and the display faces the player along -X. Only heading
+    /// comes from calibration. The phone's top edge always points up the blade.
+    func paddleOrientation(reference: simd_quatf?) -> simd_quatf {
+        let current = simd_normalize(attitudeQuaternion.simdValue)
+        let center = simd_normalize(sweepCenter?.simdValue ?? reference ?? current)
+        let up = SIMD3<Float>(0, 0, 1)
+        let screen = center.act([0, 0, 1])
+        var right = simd_cross(up, screen)
+        if simd_length_squared(right) < 0.04 {
+            // When the screen faces the ceiling its normal has no useful heading.
+            let edge = center.act([1, 0, 0])
+            right = [edge.x, edge.y, 0]
+        }
+        right = simd_normalize(right)
+        let upright = simd_quatf(simd_float3x3(columns: (right, up, simd_cross(right, up))))
+        let player = simd_quatf(angle: -.pi / 2, axis: [0, 1, 0])
+        return simd_normalize(player * upright.inverse * current)
+    }
+}
+
 struct BouncyPaddleLatencyProbe: Codable, Equatable, Sendable {
     var sequence: UInt64
     var sentTimestamp: TimeInterval

@@ -57,7 +57,6 @@ extension TableTennisExperienceModel {
 
     func updatePhonePaddlePose(sample: BouncyPaddleMotionSample) {
         guard let paddle = paddleProxyEntity else { return }
-        let delta = calibratedPhoneDelta(for: sample)
         let gravity = sample.gravity.simdValue
         let calibratedGravity = (sample.neutralGravity?.simdValue ?? neutralPhoneGravity).map { gravity - $0 } ?? gravity
         let lateralAxis = sample.calibratedLateral ?? shapedControllerAxis(calibratedGravity.x * 3.1)
@@ -75,9 +74,8 @@ extension TableTennisExperienceModel {
             lateral
         )
 
-        let baseOrientation = simd_quatf(angle: -Float.pi * 0.5, axis: SIMD3<Float>(0, 1, 0))
         paddle.position = mix(paddle.position, basePosition, t: 0.48)
-        paddle.orientation = simd_slerp(paddle.orientation, simd_normalize(baseOrientation * delta), 0.36)
+        paddle.orientation = phoneHeldPaddleOrientation(sample: sample)
         TableTennisPaddleFactory.setSolidPartsVisible(paddle, visible: true)
         paddle.isEnabled = true
         leftIdlePaddleEntity?.isEnabled = false
@@ -157,7 +155,7 @@ extension TableTennisExperienceModel {
 
         if paddle.isEnabled {
             paddle.position = renderPose.position
-            paddle.orientation = simd_slerp(paddle.orientation, orientation, 0.52)
+            paddle.orientation = phoneHeldReady ? orientation : simd_slerp(paddle.orientation, orientation, 0.52)
         } else {
             paddle.position = renderPose.position
             paddle.orientation = orientation
@@ -358,9 +356,7 @@ extension TableTennisExperienceModel {
     }
 
     func phoneHeldPaddleOrientation(sample: BouncyPaddleMotionSample) -> simd_quatf {
-        let phoneDelta = calibratedPhoneDelta(for: sample)
-        let tablePaddleAlignment = simd_quatf(angle: -Float.pi * 0.5, axis: SIMD3<Float>(0, 1, 0))
-        return simd_normalize(tablePaddleAlignment * phoneDelta)
+        sample.paddleOrientation(reference: neutralPhoneAttitude)
     }
 
     func setPhoneHeldNotReady(_ status: String, warning: String?) {

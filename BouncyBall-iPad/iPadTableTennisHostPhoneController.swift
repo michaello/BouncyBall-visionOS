@@ -9,6 +9,14 @@ extension iPadTableTennisHostModel {
     func handlePhoneMessage(_ message: BouncyPaddleMessage) {
         switch message {
         case .handshake(let handshake):
+            if handshake.role == .phoneController {
+                latestPhoneSample = nil
+                neutralPhoneAttitude = nil
+                if inputMode == .phone && abs(cameraAzimuth) < 0.01 {
+                    cameraAzimuth = -.pi / 2
+                    updateCameraTransform()
+                }
+            }
             controllerDeviceName = handshake.deviceName
             controllerLatencyMilliseconds = max(0, Date().timeIntervalSinceReferenceDate - handshake.sentTimestamp) * 1000
             phoneClient?.send(.handshake(.init(
@@ -27,13 +35,15 @@ extension iPadTableTennisHostModel {
         case .motionSample(let sample):
             if latestPhoneSample == nil || sample.sequence.isMultiple(of: 3000) {
                 PaddleControllerDebugLog.append("iPad received motion sample \(sample.sequence)")
+                #if DEBUG
+                let rotation = sample.paddleOrientation(reference: neutralPhoneAttitude)
+                let down = rotation.act(sample.gravity.simdValue)
+                let error = simd_length(down - SIMD3<Float>(0, -1, 0))
+                PaddleControllerDebugLog.append("Paddle gravity alignment error \(error)")
+                #endif
             }
             if let center = sample.sweepCenter, latestPhoneSample?.sweepCenter != center {
                 neutralPhoneAttitude = center.simdValue
-                if abs(cameraAzimuth) < 0.01 {
-                    cameraAzimuth = -.pi / 2
-                    updateCameraTransform()
-                }
                 status = "Range set"
                 PaddleControllerDebugLog.append("iPad received calibrated sweep")
             }
@@ -79,18 +89,17 @@ extension iPadTableTennisHostModel {
             return
         }
 
-        let delta = calibratedPhoneDelta(for: sample)
+        let orientation = sample.paddleOrientation(reference: neutralPhoneAttitude)
         let gravity = sample.gravity.simdValue
         let lateralAxis = sample.calibratedLateral ?? shapedAxis(gravity.x * 3.0)
         let depthAxis = shapedAxis(((sample.neutralGravity?.z ?? 0) - gravity.z) * 3.0)
         let liftAxis = shapedAxis(((sample.neutralGravity?.y ?? 0) - gravity.y) * 1.9)
         let position = SIMD3<Float>(
             -Self.tableLength * 0.5 + 0.08 + ((depthAxis + 1) * 0.5) * 0.72,
-            0.20 + liftAxis * 0.18,
+            max(0.20 + liftAxis * 0.18, 0.30 * orientation.act([0, 1, 0]).y),
             lateralAxis * (Self.tableWidth * 0.5 + 0.16)
         )
-        let orientation = simd_normalize(simd_quatf(angle: Float.pi * 0.5, axis: SIMD3<Float>(0, 1, 0)) * delta)
-        movePaddle(to: position, orientation: orientation)
+        movePaddle(to: position, orientation: orientation, orientationBlend: 1)
     }
 }
 #endif

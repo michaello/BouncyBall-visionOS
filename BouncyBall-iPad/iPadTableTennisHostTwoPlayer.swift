@@ -64,7 +64,9 @@ extension iPadTableTennisHostModel {
             plan: plan,
             strikeAt: Date().timeIntervalSinceReferenceDate + 0.36
         )
-        updateTwoPlayerPaddle(.left, with: leftTwoPlayerAIConfiguration)
+        if inputMode != .phone {
+            updateTwoPlayerPaddle(.left, with: leftTwoPlayerAIConfiguration)
+        }
         updateTwoPlayerPaddle(.right, with: rightTwoPlayerAIConfiguration)
         syncBall()
     }
