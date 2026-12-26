@@ -3,6 +3,7 @@
     "Modules": [{"Name":"RallyAB","Type":"Runtime","LoadingPhase":"Default"}],
     "Plugins": [
         {"Name":"ProceduralMeshComponent","Enabled":true},
+        {"Name":"XRBase","Enabled":true},
         {"Name":"OpenXR","Enabled":true},
         {"Name":"OpenXRHandTracking","Enabled":true},
         {"Name":"OpenXRVisionOS","Enabled":true,"PlatformAllowList":["VisionOS"]},
