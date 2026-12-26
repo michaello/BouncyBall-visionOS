@@ -2,7 +2,50 @@ import CoreMotion
 import Foundation
 
 extension PhonePaddleControllerModel {
+    #if DEBUG && targetEnvironment(simulator)
+    func toggleSimulatedMotion() {
+        if isMotionRunning {
+            stopMotion(source: "simulator")
+            return
+        }
+        isMotionRunning = true
+        lastRateTimestamp = Date().timeIntervalSinceReferenceDate
+        lastRateSequence = samplesSent
+        sendControllerState()
+        simulatedMotion = Task { [weak self] in
+            let start = ProcessInfo.processInfo.systemUptime
+            while !Task.isCancelled {
+                self?.sendSimulatedMotion(elapsed: ProcessInfo.processInfo.systemUptime - start)
+                try? await Task.sleep(for: .milliseconds(16))
+            }
+        }
+    }
+
+    private func sendSimulatedMotion(elapsed: TimeInterval) {
+        let phase = Float(elapsed) * 2.4
+        let angle = 0.28 * sin(phase)
+        // A short forward swing each time the handset crosses the middle.
+        let sweep = cos(phase)
+        let forward = pow(abs(sweep), 8) * 1.6
+        simulatedTilt = angle
+        samplesSent += 1
+        let sample = BouncyPaddleMotionSample(
+            sequence: samplesSent,
+            timestamp: Date().timeIntervalSinceReferenceDate,
+            attitudeQuaternion: .init(ix: 0, iy: 0, iz: -sin(angle / 2), r: cos(angle / 2)),
+            rotationRate: .init(x: 0, y: 0, z: -0.28 * 2.4 * sweep),
+            userAcceleration: .init(x: 0, y: 0, z: -forward),
+            gravity: .init(x: sin(angle), y: -cos(angle), z: 0)
+        )
+        server.send(.motionSample(sample))
+    }
+    #endif
+
     func startMotion() {
+        #if DEBUG && targetEnvironment(simulator)
+        // Motion is opt-in on the simulator so a disconnected sensor never looks live.
+        return
+        #else
         guard motionManager.isDeviceMotionAvailable else {
             networkWarning = "Device motion is unavailable"
             PaddleControllerDebugLog.append("motion unavailable")
@@ -32,10 +75,16 @@ extension PhonePaddleControllerModel {
         }
         isMotionRunning = true
         sendControllerState()
+        #endif
     }
 
     func stopMotion(source: String = "unknown") {
         PaddleControllerDebugLog.append("motion stopping source=\(source)")
+        #if DEBUG && targetEnvironment(simulator)
+        simulatedMotion?.cancel()
+        simulatedMotion = nil
+        simulatedTilt = 0
+        #endif
         motionManager.stopDeviceMotionUpdates()
         isMotionRunning = false
         sendControllerState()

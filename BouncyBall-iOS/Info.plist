@@ -3,7 +3,7 @@
 <plist version="1.0">
 <dict>
 	<key>NSLocalNetworkUsageDescription</key>
-	<string>BouncyBall uses the local network to pair this iPhone as a paddle controller with Vision Pro.</string>
+	<string>BouncyBall uses the local network to pair this iPhone as a paddle controller with iPad or Vision Pro.</string>
 	<key>NSBonjourServices</key>
 	<array>
 		<string>_bouncy-paddle._tcp</string>

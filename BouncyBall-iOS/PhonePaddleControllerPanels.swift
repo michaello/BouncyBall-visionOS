@@ -25,6 +25,12 @@ struct PhonePaddleConnectionCard: View {
                 .font(.footnote)
                 .foregroundStyle(.secondary)
 
+            Text(model.isConnected
+                 ? "Hold the phone upright. Tap Calibrate, then Serve. Tilt to aim and swing forward to hit."
+                 : "On the same Wi-Fi, select Phone on iPad. Allow Local Network on both devices.")
+                .font(.footnote)
+                .foregroundStyle(.secondary)
+
             if let warning = model.networkWarning {
                 Label(warning, systemImage: "exclamationmark.triangle.fill")
                     .font(.footnote)
@@ -42,6 +48,15 @@ struct PhonePaddleMotionCard: View {
     var body: some View {
         VStack(spacing: 16) {
             paddleStateGlyph
+            #if DEBUG && targetEnvironment(simulator)
+            Button(action: model.toggleSimulatedMotion) {
+                Label(model.isMotionRunning ? "Stop simulated tilt" : "Simulate tilt",
+                      systemImage: model.isMotionRunning ? "stop.fill" : "iphone.gen3")
+                    .frame(maxWidth: .infinity)
+            }
+            .buttonStyle(.borderedProminent)
+            .controlSize(.large)
+            #else
             Button(action: startMotion) {
                 Label(model.isMotionRunning ? "Motion Active" : "Start Motion", systemImage: model.isMotionRunning ? "checkmark.circle.fill" : "play.fill")
                     .frame(maxWidth: .infinity)
@@ -49,6 +64,7 @@ struct PhonePaddleMotionCard: View {
             .buttonStyle(.borderedProminent)
             .controlSize(.large)
             .disabled(model.isMotionRunning)
+            #endif
         }
         .padding(16)
         .background(.background, in: RoundedRectangle(cornerRadius: 8))
@@ -58,11 +74,19 @@ struct PhonePaddleMotionCard: View {
         ZStack {
             RoundedRectangle(cornerRadius: 8)
                 .fill(.black)
+            #if DEBUG && targetEnvironment(simulator)
+            Image(systemName: "iphone.gen3")
+                .font(.system(size: 90))
+                .foregroundStyle(model.isMotionRunning ? .green : .secondary)
+                .rotationEffect(.radians(Double(model.simulatedTilt)))
+                .offset(x: CGFloat(model.simulatedTilt) * 230)
+            #else
             Image(systemName: "figure.table.tennis")
                 .font(.system(size: 96, weight: .semibold))
                 .foregroundStyle(model.isMotionRunning ? .green : .white.opacity(0.42))
+            #endif
         }
-        .aspectRatio(1.4, contentMode: .fit)
+        .aspectRatio(2.2, contentMode: .fit)
     }
 
     private func startMotion() {

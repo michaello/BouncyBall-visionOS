@@ -6,7 +6,7 @@ struct iPadPhoneStatusView: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 8) {
-            Text(model.controllerStatus.label)
+            Text(connectionTitle)
                 .font(.caption.monospacedDigit())
                 .lineLimit(1)
             HStack(spacing: 10) {
@@ -14,16 +14,33 @@ struct iPadPhoneStatusView: View {
                 iPadMetric("Age", model.controllerSampleAgeMilliseconds.map { "\(Int($0)) ms" } ?? "--", width: 78)
                 iPadMetric("Latency", model.controllerLatencyMilliseconds.map { "\(Int($0)) ms" } ?? "--", width: 82)
             }
-            Text(model.controllerDeviceName)
+            Text(instructions)
                 .font(.caption2)
                 .foregroundStyle(.secondary)
-                .lineLimit(1)
+                .lineLimit(2)
             if let warning = model.controllerWarning {
                 Label(warning, systemImage: "exclamationmark.triangle.fill")
                     .font(.caption2)
                     .foregroundStyle(.orange)
             }
         }
+    }
+    private var connectionTitle: String {
+        switch model.controllerStatus {
+        case .connected:
+            "Connected to \(model.controllerDeviceName)"
+        case .browsing, .connecting:
+            "Looking for an iPhone"
+        default:
+            model.controllerStatus.label
+        }
+    }
+
+    private var instructions: String {
+        if case .connected = model.controllerStatus {
+            return "On iPhone, tap Calibrate, then Serve. Tilt to aim and swing forward to hit."
+        }
+        return "Run Bouncy Paddle on iPhone over the same Wi-Fi. Allow Local Network on both devices."
     }
 }
 #endif

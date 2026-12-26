@@ -7,6 +7,10 @@ import UIKit
 final class PhonePaddleControllerModel {
     var status: BouncyPaddleConnectionStatus = .idle
     var isMotionRunning = false
+    #if DEBUG && targetEnvironment(simulator)
+    @ObservationIgnored var simulatedMotion: Task<Void, Never>?
+    var simulatedTilt: Float = 0
+    #endif
     var samplesSent: UInt64 = 0
     var sampleRate: Double = 0
     var latencyMilliseconds: Double?
@@ -65,8 +69,7 @@ final class PhonePaddleControllerModel {
         controllerStarted = false
         stateTimer?.invalidate()
         stateTimer = nil
-        motionManager.stopDeviceMotionUpdates()
-        isMotionRunning = false
+        stopMotion(source: "shutdown")
         server.stop()
     }
 
@@ -126,7 +129,7 @@ final class PhonePaddleControllerModel {
     private func sendCommand(_ event: BouncyPaddleControllerEvent, label: String) {
         guard isConnected else {
             lastCommand = "\(label) not sent"
-            networkWarning = "Simulator not connected"
+            networkWarning = "No receiver connected"
             PaddleControllerDebugLog.append("command \(event.rawValue) not sent because receiver is not connected")
             return
         }
