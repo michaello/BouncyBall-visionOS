@@ -25,6 +25,18 @@ extension iPadTableTennisHostModel {
                 controllerSampleAgeMilliseconds = nil
             }
         case .motionSample(let sample):
+            if latestPhoneSample == nil || sample.sequence.isMultiple(of: 3000) {
+                PaddleControllerDebugLog.append("iPad received motion sample \(sample.sequence)")
+            }
+            if let center = sample.sweepCenter, latestPhoneSample?.sweepCenter != center {
+                neutralPhoneAttitude = center.simdValue
+                if abs(cameraAzimuth) < 0.01 {
+                    cameraAzimuth = -.pi / 2
+                    updateCameraTransform()
+                }
+                status = "Range set"
+                PaddleControllerDebugLog.append("iPad received calibrated sweep")
+            }
             latestPhoneSample = sample
             controllerSampleAgeMilliseconds = max(0, Date().timeIntervalSinceReferenceDate - sample.timestamp) * 1000
             controllerWarning = nil
@@ -69,9 +81,9 @@ extension iPadTableTennisHostModel {
 
         let delta = calibratedPhoneDelta(for: sample)
         let gravity = sample.gravity.simdValue
-        let lateralAxis = shapedAxis(gravity.x * 3.0)
-        let depthAxis = shapedAxis(-gravity.z * 3.0)
-        let liftAxis = shapedAxis(-gravity.y * 1.9)
+        let lateralAxis = sample.calibratedLateral ?? shapedAxis(gravity.x * 3.0)
+        let depthAxis = shapedAxis(((sample.neutralGravity?.z ?? 0) - gravity.z) * 3.0)
+        let liftAxis = shapedAxis(((sample.neutralGravity?.y ?? 0) - gravity.y) * 1.9)
         let position = SIMD3<Float>(
             -Self.tableLength * 0.5 + 0.08 + ((depthAxis + 1) * 0.5) * 0.72,
             0.20 + liftAxis * 0.18,

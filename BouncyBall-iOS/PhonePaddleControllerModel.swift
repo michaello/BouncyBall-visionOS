@@ -1,3 +1,4 @@
+import simd
 import CoreMotion
 import SwiftUI
 import UIKit
@@ -11,6 +12,26 @@ final class PhonePaddleControllerModel {
     @ObservationIgnored var simulatedMotion: Task<Void, Never>?
     var simulatedTilt: Float = 0
     #endif
+    enum Step: String {
+        case center = "Set center"
+        case left = "Set left"
+        case right = "Set right"
+
+        var prompt: String {
+            switch self {
+            case .center: "Face the iPad and hold the phone in your usual playing position."
+            case .left: "Sweep left, turning your wrist slightly. Hold at your comfortable limit."
+            case .right: "Sweep past center to the right. Turn your wrist and hold at your limit."
+            }
+        }
+    }
+
+    var step: Step?
+    var range: PaddleSweep?
+    var calibrationHint: String?
+    @ObservationIgnored var latest: BouncyPaddleMotionSample?
+    @ObservationIgnored var centerPose: BouncyPaddleMotionSample?
+    @ObservationIgnored var leftPose: simd_quatf?
     var samplesSent: UInt64 = 0
     var sampleRate: Double = 0
     var latencyMilliseconds: Double?
@@ -40,6 +61,7 @@ final class PhonePaddleControllerModel {
         server.onStateChange = { [weak self] status in
             PaddleControllerDebugLog.append("phone status \(status.label)")
             self?.status = status
+            if self?.isConnected == false { self?.clearCalibration() }
             switch status {
             case .failed(let reason), .waiting(let reason):
                 self?.networkWarning = Self.shortNetworkReason(reason)
@@ -110,8 +132,50 @@ final class PhonePaddleControllerModel {
         status = .disconnected
     }
 
+    func clearCalibration() {
+        step = nil
+        range = nil
+        centerPose = nil
+        leftPose = nil
+        calibrationHint = nil
+    }
+
     func sendCalibrate() {
-        sendCommand(.calibrate, label: "Calibrate")
+        guard isConnected, isMotionRunning else { return }
+        guard let step else {
+            self.step = .center
+            calibrationHint = nil
+            return
+        }
+        guard let sample = latest, Date().timeIntervalSinceReferenceDate - sample.timestamp < 0.25,
+              simd_length(sample.rotationRate.simdValue) < 0.65 else {
+            calibrationHint = "Hold still for a moment and tap again."
+            return
+        }
+        calibrationHint = nil
+        let pose = sample.attitudeQuaternion.simdValue
+        switch step {
+        case .center:
+            centerPose = sample
+            sendCommand(.calibrate, label: "Calibrate")
+            self.step = .left
+        case .left:
+            guard let centerPose, simd_length(PaddleSweep.offset(pose, from: centerPose.attitudeQuaternion.simdValue)) >= 0.10 else {
+                calibrationHint = "Turn the phone a little farther left and tap again."
+                return
+            }
+            leftPose = pose
+            self.step = .right
+        case .right:
+            guard let centerPose, let leftPose,
+                  let sweep = PaddleSweep(center: centerPose, left: leftPose, right: pose) else {
+                calibrationHint = "Turn farther right, opposite your left pose, and tap again."
+                return
+            }
+            range = sweep
+            self.step = nil
+            lastCommand = "Range set"
+        }
     }
 
     func sendServe() {

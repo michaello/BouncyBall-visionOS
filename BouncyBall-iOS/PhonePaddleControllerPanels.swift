@@ -26,7 +26,7 @@ struct PhonePaddleConnectionCard: View {
                 .foregroundStyle(.secondary)
 
             Text(model.isConnected
-                 ? "Hold the phone upright. Tap Calibrate, then Serve. Tilt to aim and swing forward to hit."
+                 ? "Calibrate your reach, then tap Serve. Turn to aim and swing forward to hit."
                  : "On the same Wi-Fi, select Phone on iPad. Allow Local Network on both devices.")
                 .font(.footnote)
                 .foregroundStyle(.secondary)
@@ -47,7 +47,25 @@ struct PhonePaddleMotionCard: View {
 
     var body: some View {
         VStack(spacing: 16) {
-            paddleStateGlyph
+            if let step = model.step {
+                VStack(spacing: 12) {
+                    Image(systemName: step == .center ? "scope" : (step == .left ? "arrow.left" : "arrow.right"))
+                        .font(.largeTitle)
+                        .foregroundStyle(.tint)
+                    Text(model.calibrationHint ?? step.prompt)
+                        .multilineTextAlignment(.center)
+                    Button(step.rawValue, action: model.sendCalibrate)
+                        .buttonStyle(.borderedProminent)
+                        .controlSize(.large)
+                    Button("Cancel") {
+                        model.step = nil
+                        model.calibrationHint = nil
+                    }
+                }
+                .frame(maxWidth: .infinity)
+            } else {
+                paddleStateGlyph
+            }
             #if DEBUG && targetEnvironment(simulator)
             Button(action: model.toggleSimulatedMotion) {
                 Label(model.isMotionRunning ? "Stop simulated tilt" : "Simulate tilt",
@@ -98,9 +116,16 @@ struct PhonePaddleCommandGrid: View {
     let model: PhonePaddleControllerModel
 
     var body: some View {
+        if model.step == nil {
+            controls
+        }
+    }
+
+    private var controls: some View {
         Grid(horizontalSpacing: 12, verticalSpacing: 12) {
             GridRow {
                 PhonePaddleCommandButton(title: "Calibrate", image: "scope", action: model.sendCalibrate)
+                    .disabled(!model.isConnected || !model.isMotionRunning)
                 PhonePaddleCommandButton(title: "Serve", image: "play.fill", action: model.sendServe)
             }
             GridRow {

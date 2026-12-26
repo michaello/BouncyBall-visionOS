@@ -83,6 +83,10 @@ struct BouncyPaddleMotionSample: Codable, Equatable, Sendable {
     var rotationRate: BouncyPaddleVector3
     var userAcceleration: BouncyPaddleVector3
     var gravity: BouncyPaddleVector3
+    // Optional so older receivers and existing recordings keep their raw IMU data.
+    var calibratedLateral: Float? = nil
+    var neutralGravity: BouncyPaddleVector3? = nil
+    var sweepCenter: BouncyPaddleQuaternion? = nil
 }
 
 struct BouncyPaddleLatencyProbe: Codable, Equatable, Sendable {

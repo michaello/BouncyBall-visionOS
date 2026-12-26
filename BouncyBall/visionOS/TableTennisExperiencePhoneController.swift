@@ -9,6 +9,8 @@ import simd
 
 extension TableTennisExperienceModel {
     func startPhoneControllerBrowsing() {
+        // Nearby phones must not override a scripted hand rally.
+        guard !Self.runsValidationSuite, !ProcessInfo.processInfo.arguments.contains("--sim-hand-rally") else { return }
         phoneLogger.info("start browse requested")
         PaddleControllerDebugLog.append("vision browse requested mode=\(paddleMode.rawValue)")
         if phoneClient == nil {

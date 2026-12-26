@@ -59,8 +59,8 @@ extension TableTennisExperienceModel {
         guard let paddle = paddleProxyEntity else { return }
         let delta = calibratedPhoneDelta(for: sample)
         let gravity = sample.gravity.simdValue
-        let calibratedGravity = neutralPhoneGravity.map { gravity - $0 } ?? gravity
-        let lateralAxis = shapedControllerAxis(calibratedGravity.x * 3.1)
+        let calibratedGravity = (sample.neutralGravity?.simdValue ?? neutralPhoneGravity).map { gravity - $0 } ?? gravity
+        let lateralAxis = sample.calibratedLateral ?? shapedControllerAxis(calibratedGravity.x * 3.1)
         let depthAxis = shapedControllerAxis(-calibratedGravity.z * 3.0)
         let liftAxis = shapedControllerAxis(-calibratedGravity.y * 2.0)
         let lateralLimit = TableTennisMatchSimulation.tableWidth * 0.5 + 0.18
@@ -351,7 +351,7 @@ extension TableTennisExperienceModel {
 
     func calibratedPhoneDelta(for sample: BouncyPaddleMotionSample) -> simd_quatf {
         let current = sample.attitudeQuaternion.simdValue
-        guard let neutralPhoneAttitude else {
+        guard let neutralPhoneAttitude = sample.sweepCenter?.simdValue ?? neutralPhoneAttitude else {
             return current
         }
         return simd_normalize(current * neutralPhoneAttitude.inverse)

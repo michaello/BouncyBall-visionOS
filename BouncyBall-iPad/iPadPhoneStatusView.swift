@@ -38,7 +38,10 @@ struct iPadPhoneStatusView: View {
 
     private var instructions: String {
         if case .connected = model.controllerStatus {
-            return "On iPhone, tap Calibrate, then Serve. Tilt to aim and swing forward to hit."
+            if model.latestPhoneSample?.sweepCenter != nil {
+                return "Range set. Return to center, tap Serve and swing forward to hit."
+            }
+            return "On iPhone, tap Calibrate and set center, left and right."
         }
         return "Run Bouncy Paddle on iPhone over the same Wi-Fi. Allow Local Network on both devices."
     }
