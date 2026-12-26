@@ -5,12 +5,14 @@ from .simulators import installed,digest
 
 
 def court_pixels(image):
-    # Default Vision simulator camera. Require the playing surface in front
-    # of the player, excluding the sky, room paintings and toolbar.
+    # The taller volume centres the deck higher. Test equal-area strips
+    # for both window sizes, without adding up disjoint background pixels.
     w,h=image.size
-    region=image.crop((int(.395*w),int(.61*h),int(.605*w),int(.667*h))).convert('RGB')
-    colors=region.getcolors(region.width*region.height)
-    return sum(n for n,(r,g,b) in colors if (b>r+18 and b>g+6 and b>70) or (g>r+5 and g>b+2 and 30<r<140))
+    def strip(y):
+        region=image.crop((int(.395*w),int(y*h),int(.605*w),int((y+.057)*h))).convert('RGB')
+        colors=region.getcolors(region.width*region.height)
+        return sum(n for n,(r,g,b) in colors if (b>r+18 and b>g+6 and b>70) or (g>r+5 and g>b+2 and 30<r<140))
+    return max(strip(y) for y in (.495,.52,.545,.575,.61))
 
 
 def capture(folder,app):

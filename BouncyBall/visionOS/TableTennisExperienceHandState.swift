@@ -10,7 +10,7 @@ import simd
 extension TableTennisExperienceModel {
     func updateHandDebugVisuals(_ joints: [HandSkeleton.JointName: SIMD3<Float>]) {
         for (jointName, marker) in handDebugJointEntities {
-            if let position = joints[jointName] {
+            if visualQuality == .diagnostic, let position = joints[jointName] {
                 marker.position = position
                 marker.isEnabled = true
             } else {

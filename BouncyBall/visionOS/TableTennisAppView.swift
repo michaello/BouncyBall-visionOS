@@ -19,7 +19,7 @@ struct TableTennisAppView: View {
                 TableTennisSceneView(model: model)
             }
         }
-        .ornament(visibility: .visible, attachmentAnchor: .scene(.bottom), contentAlignment: .bottom) {
+        .ornament(visibility: .visible, attachmentAnchor: .scene(.bottomFront), contentAlignment: .top) {
             if court.active {
                 VStack {
                     RallyControls(court: court)

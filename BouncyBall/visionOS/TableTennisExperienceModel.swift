@@ -42,9 +42,9 @@ final class TableTennisExperienceModel {
     }
     var paused = false
     var rallyReplayActive = false
-    var showTrajectory = true
-    var showProjectedTrajectory = true
-    var showBallDebugHUD = true
+    var showTrajectory = false
+    var showProjectedTrajectory = false
+    var showBallDebugHUD = false
     var ballRadiusScale: Float = 1.0 {
         didSet {
             let clamped = min(max(ballRadiusScale, 0.55), 1.85)
@@ -141,7 +141,7 @@ final class TableTennisExperienceModel {
     var handAssist = PaddleAssist.standard
     let displayScale: Float = 0.35
     let displayOffset = SIMD3<Float>(0, -0.50, 0)
-    let displayRotation = simd_quatf(angle: Float.pi / 2, axis: SIMD3<Float>(0, 1, 0))
+    let displayRotation = simd_quatf(angle: Float.pi / 2 + 0.32, axis: SIMD3<Float>(0, 1, 0))
     let fixedTimeStep: Float = 1.0 / 120.0
     var simulation = TableTennisMatchSimulation()
     var rootEntity: Entity?
@@ -254,6 +254,7 @@ final class TableTennisExperienceModel {
     var lastHandHitRejectLogTime: TimeInterval = 0
     var simulatedHandPhaseStart: TimeInterval?
     var simulatedHandSwingStart: TimeInterval?
+    @ObservationIgnored var simulatedStrokePlan: SimulatedStrokePlan?
     var autoRandom = SystemRandomNumberGenerator()
     @ObservationIgnored var leftSimulatedPlayerAI = TableTennisSimulatedPlayerAIState()
     @ObservationIgnored var rightSimulatedPlayerAI = TableTennisSimulatedPlayerAIState()

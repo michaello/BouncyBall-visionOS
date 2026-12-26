@@ -11,6 +11,32 @@ extension TableTennisExperienceModel {
     struct SimulatedHandPathSample {
         var position: SIMD3<Float>
         var swingEnded: Bool
+        var orientation: simd_quatf
+    }
+
+    struct SimulatedStrokePlan {
+        let contact: SIMD3<Float>
+        let timeToContact: Float
+        var elapsed: Float = 0
+
+        static func predict(_ simulation: TableTennisMatchSimulation, step: Float) -> Self? {
+            // Commit to the incoming bounce once. The follow-through must never
+            // change direction when the ball leaves the racket.
+            var flight = simulation
+            var time: Float = 0
+            while time < 0.78 {
+                _ = flight.step(dt: step)
+                time += step
+                let p = flight.position
+                guard flight.velocity.x < 0, p.y >= TableTennisMatchSimulation.tableHeight else { break }
+                let shortFeed = p.x < -0.88 && flight.velocity.y < 0 && p.y < 1.09
+                if p.x <= -1.25 || shortFeed {
+                    guard time >= 0.18, abs(p.z) < 0.86 else { break }
+                    return Self(contact: p, timeToContact: time)
+                }
+            }
+            return nil
+        }
     }
 
     func updateSimulatedHandPaddle(now: TimeInterval) {
@@ -26,8 +52,11 @@ extension TableTennisExperienceModel {
         }
 
         if simulatedHandAutoRally, simulatedHandSwingStart == nil, simulation.velocity.x < -0.4 {
-            let timeToHandZone = (simulation.position.x - (-0.82)) / -simulation.velocity.x
-            if timeToHandZone > 0, timeToHandZone < 0.46 {
+            let zone: Float = abs(simulation.velocity.x) < 1.35 ? -0.94 : -1.25
+            let timeToHandZone = (simulation.position.x - zone) / -simulation.velocity.x
+            if timeToHandZone > 0.18, timeToHandZone < 0.42,
+               let plan = SimulatedStrokePlan.predict(simulation, step: fixedTimeStep) {
+                simulatedStrokePlan = plan
                 simulatedHandSwingStart = now
                 logRally("sim_hand_swing ball=\(String(format: "%.2f", simulation.position.x)),\(String(format: "%.2f", simulation.position.y)),\(String(format: "%.2f", simulation.position.z)) vx=\(String(format: "%.2f", simulation.velocity.x))")
             }
@@ -55,24 +84,25 @@ extension TableTennisExperienceModel {
         }
 
         let elapsed = Float(now - (simulatedHandPhaseStart ?? now))
-        let swingElapsed = simulatedHandSwingStart.map { Float(now - $0) }
+        let plan = simulatedStrokePlan
         let pathSample = Self.simulatedHandPathSample(
             elapsed: elapsed,
-            swingElapsed: swingElapsed,
-            ballPosition: simulation.position
+            swingElapsed: plan?.elapsed,
+            ballPosition: plan?.contact ?? .zero,
+            timeToContact: plan?.timeToContact ?? 0.40
         )
+        // The app may take several fixed physics steps in one render update.
         if pathSample.swingEnded {
             simulatedHandSwingStart = nil
+            simulatedStrokePlan = nil
+        } else if plan != nil {
+            simulatedStrokePlan?.elapsed += fixedTimeStep
         }
         let position = pathSample.position
-
-        // fingers up, thumb side toward +z: cross(side, finger) points to -x, so the
-        // paddle face normal comes out +x, facing the net like a real forehand. the
-        // old axes left the face pointing down and falling balls read as moving away
-        let fingerAxis = normalizedOr(SIMD3<Float>(0.10, 0.95, -0.05), fallback: SIMD3<Float>(0, 1, 0))
-        let sideAxis = normalizedOr(SIMD3<Float>(0.06, 0.05, 1.0), fallback: SIMD3<Float>(0, 0, 1))
-        let faceAxis = normalizedOr(simd_cross(sideAxis, fingerAxis), fallback: SIMD3<Float>(0, 1, 0))
-        let orientation = orientationFromAxes(x: sideAxis, y: fingerAxis, z: faceAxis)
+        let orientation = pathSample.orientation
+        let fingerAxis = orientation.act(SIMD3<Float>(0, 1, 0))
+        let sideAxis = orientation.act(SIMD3<Float>(1, 0, 0))
+        let faceAxis = orientation.act(SIMD3<Float>(0, 0, 1))
         let debugJoints = simulatedHandDebugJoints(position: position, sideAxis: sideAxis, fingerAxis: fingerAxis, faceAxis: faceAxis)
         let pose = MountedHandPose(
             position: position,
@@ -90,32 +120,40 @@ extension TableTennisExperienceModel {
     static func simulatedHandPathSample(
         elapsed: Float,
         swingElapsed: Float?,
-        ballPosition: SIMD3<Float>
+        ballPosition: SIMD3<Float>,
+        timeToContact: Float = 0.40
     ) -> SimulatedHandPathSample {
-        let idleZ = sin(elapsed * 0.72) * (TableTennisMatchSimulation.tableWidth * 0.5 + 0.26)
-        let idleX = -1.02 + sin(elapsed * 0.46) * 0.26
-        let idleY = TableTennisMatchSimulation.tableHeight + 0.36 + sin(elapsed * 0.92) * 0.045
-        var baseZ = idleZ
-        var baseX = idleX
-        var baseY = idleY
-
-        if let swingElapsed {
-            if swingElapsed > 0.86 {
-                return SimulatedHandPathSample(position: SIMD3<Float>(baseX, baseY, baseZ), swingEnded: true)
-            } else {
-                let phase = max(0, min(swingElapsed / 0.86, 1))
-                let envelope = sin(phase * Float.pi)
-                let easedStroke = phase * phase * (3 - 2 * phase)
-                let targetX = ballPosition.x - 0.32 + easedStroke * 0.58
-                let targetY = max(TableTennisMatchSimulation.tableHeight + 0.20, ballPosition.y + 0.04)
-                let targetZ = ballPosition.z * 0.72 + sin(phase * Float.pi * 2) * 0.035
-                baseX = idleX + (targetX - idleX) * envelope
-                baseY = idleY + (targetY - idleY) * envelope
-                baseZ = idleZ + (targetZ - idleZ) * envelope
-            }
+        typealias Vector = SIMD3<Float>
+        let idle = Vector(-1.39 + 0.012 * sin(elapsed * 1.8),
+                          TableTennisMatchSimulation.tableHeight + 0.33 + 0.012 * sin(elapsed * 2.3),
+                          0.07 + 0.026 * sin(elapsed * 1.2))
+        let side: Float = ballPosition.z < -0.07 ? -1 : 1
+        let t = (swingElapsed ?? 0) - timeToContact
+        func ease(_ lo: Float, _ hi: Float) -> Float {
+            let u = min(1, max(0, (t - lo) / (hi - lo)))
+            return u * u * (3 - 2 * u)
         }
 
-        return SimulatedHandPathSample(position: SIMD3<Float>(baseX, baseY, baseZ), swingEnded: false)
+        // Load, drive through the contact plane, then recover to the ready pose.
+        let load = ease(-timeToContact, -0.115)
+        let drive = ease(-0.135, 0.135)
+        let recover = ease(0.135, 0.46)
+        let target = Vector(min(-0.88, max(-1.30, ballPosition.x)) - 0.034,
+                            min(1.52, max(1.04, ballPosition.y)),
+                            min(0.80, max(-0.80, ballPosition.z)))
+        let through = 2 * drive - 1
+        let arc = Vector(0.224 * through, 0.105 * through + 0.07 * through * through,
+                         -side * 0.118 * through)
+        let position = idle + (target + arc - idle) * (load * (1 - recover))
+        let wrist = ease(-0.11, 0.17)
+        let weight = load * (1 - recover)
+        let yaw = -Float.pi / 2 + side * weight * (0.22 - wrist * 0.42)
+        let pitch = 0.08 + weight * (-0.19 + wrist * 0.32)
+        let roll = -0.25 + weight * (0.25 - side * (0.74 - wrist * 0.72))
+        let orientation = simd_quatf(angle: yaw, axis: [0,1,0])
+            * simd_quatf(angle: pitch, axis: [1,0,0])
+            * simd_quatf(angle: roll, axis: [0,0,1])
+        return SimulatedHandPathSample(position: position, swingEnded: t >= 0.46, orientation: orientation)
     }
 
     func simulatedHandDebugJoints(position: SIMD3<Float>, sideAxis: SIMD3<Float>, fingerAxis: SIMD3<Float>, faceAxis: SIMD3<Float>) -> [HandSkeleton.JointName: SIMD3<Float>] {
@@ -162,13 +200,14 @@ extension TableTennisExperienceModel {
             setPaddleMode(.handController)
             handTrackingSourceLabel = "Simulated hand"
             handTrackingStatus = "Simulated hand starting"
-            simulatedHandPhaseStart = Date().timeIntervalSinceReferenceDate
             if starting {
+                simulatedHandPhaseStart = Date().timeIntervalSinceReferenceDate
                 mountedHandPoseCountSinceNeutral = 0
                 mountedHandHitArmedAt = Date().timeIntervalSinceReferenceDate + 0.70
             }
         } else {
             simulatedHandPhaseStart = nil
+            simulatedStrokePlan = nil
             simulatedHandSwingStart = nil
             if !handInputSpaceOpen {
                 handTrackingStatus = "Off"
@@ -181,6 +220,9 @@ extension TableTennisExperienceModel {
 
     func triggerSimulatedHandSwing() {
         setSimulatedHandInputEnabled(true)
+        guard simulatedStrokePlan == nil else { return }
+        simulatedStrokePlan = SimulatedStrokePlan.predict(simulation, step: fixedTimeStep)
+            ?? SimulatedStrokePlan(contact: [-1.23, 1.12, 0.13], timeToContact: 0.37)
         simulatedHandSwingStart = Date().timeIntervalSinceReferenceDate
     }
 

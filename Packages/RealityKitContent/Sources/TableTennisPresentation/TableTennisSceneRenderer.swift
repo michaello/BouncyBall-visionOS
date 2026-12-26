@@ -108,6 +108,10 @@ public final class TableTennisSceneRenderer {
         updateGrounding(state)
     }
 
+    public var showsTrainingEffects = true {
+        didSet { robotRoot?.isEnabled = showsTrainingEffects }
+    }
+
     public func handle(_ event: TableTennisPresentationEvent) {
         let isCelebration: Bool
         let requestedCount: Int
@@ -133,12 +137,14 @@ public final class TableTennisSceneRenderer {
             requestedCount = 4
         }
 
-        spawnEffects(
-            at: event.position,
-            time: event.time,
-            count: min(requestedCount, configuration.performanceProfile.maximumActiveEffects),
-            celebration: isCelebration
-        )
+        if showsTrainingEffects {
+            spawnEffects(
+                at: event.position,
+                time: event.time,
+                count: min(requestedCount, configuration.performanceProfile.maximumActiveEffects),
+                celebration: isCelebration
+            )
+        }
         routeSpatialAudio(event)
     }
 
@@ -233,6 +239,9 @@ public final class TableTennisSceneRenderer {
             authoredTable.components.set(GroundingShadowComponent(castsShadow: configuration.showsGrounding))
             proceduralRoot.isEnabled = false
             rootEntity.addChild(authoredTable)
+            if configuration.tableAsset == .folding {
+                TournamentFinish.apply(to: authoredTable, in: rootEntity, height: 0)
+            }
             assetSource = .authored
         } else {
             assetSource = .procedural
@@ -318,6 +327,7 @@ public final class TableTennisSceneRenderer {
         guard configuration.showsRobot else { return }
         let root = Entity()
         root.name = "Floating Primitive Robot"
+        root.isEnabled = showsTrainingEffects
         root.position = SIMD3<Float>(0.54, 0.49, -configuration.tableWidth * 0.5 - 0.34)
 
         addModel(.robotBody, resources.robotBodyMaterial, name: "Robot Body", position: .zero, to: root)

@@ -27,6 +27,7 @@ extension TableTennisExperienceModel {
         buildTrajectoryMarkers(into: root)
         buildProjectedTrajectoryMarkers(into: root)
         buildVisualOnlyEntities(into: root)
+        presentationRenderer?.showsTrainingEffects = false
         buildAttachmentAnchors(into: root)
         configureECSRuntime(on: root)
 

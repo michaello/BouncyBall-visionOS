@@ -41,7 +41,7 @@ struct BouncyBallApp: App {
         }
         #if os(visionOS)
         .windowStyle(.volumetric)
-        .defaultSize(width: 1.25, height: 0.85, depth: 1.35, in: .meters)
+        .defaultSize(width: 1.25, height: 1.12, depth: 1.35, in: .meters)
         .windowResizability(.contentSize)
         #endif
 

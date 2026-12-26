@@ -2,6 +2,7 @@
 import SwiftUI
 import RealityKit
 import RealityKitContent
+import TableTennisPresentation
 import Combine
 import ARKit
 import UIKit
@@ -17,11 +18,13 @@ extension TableTennisExperienceModel {
 
         let authoredRoot = Entity()
         authoredRoot.name = "Authored Table Visual Root"
+        authoredTableVisualRootEntity = authoredRoot
         if let authoredTable = loadAuthoredTableVisualEntity() {
             authoredRoot.addChild(authoredTable)
             root.addChild(authoredRoot)
-            authoredTableVisualRootEntity = authoredRoot
             authoredTableVisualLoaded = true
+        } else {
+            authoredTableVisualRootEntity = nil
         }
 
         let proceduralRoot = Entity()
@@ -94,12 +97,17 @@ extension TableTennisExperienceModel {
     func loadAuthoredTableVisualEntity() -> Entity? {
         do {
             #if DEBUG && targetEnvironment(simulator)
-            let name = ProcessInfo.processInfo.environment["REVIVAL_TABLE"] == "FoldingTable" ? "FoldingTable" : "AuthoredTable"
-            let table = try Entity.load(named: name, in: realityKitContentBundle)
-            print("Loaded " + name)
+            let name = ProcessInfo.processInfo.environment["REVIVAL_TABLE"] == "AuthoredTable" ? "AuthoredTable" : "FoldingTable"
             #else
-            let table = try Entity.load(named: "AuthoredTable", in: realityKitContentBundle)
+            let name = "FoldingTable"
             #endif
+            let table = try Entity.load(named: name, in: realityKitContentBundle)
+            #if DEBUG
+            print("Loaded " + name)
+            #endif
+            if name == "FoldingTable", let parent = authoredTableVisualRootEntity {
+                TournamentFinish.apply(to: table, in: parent, height: TableTennisMatchSimulation.tableHeight)
+            }
             table.name = "Authored Table Asset"
             table.position = .zero
             table.orientation = simd_quatf(angle: 0, axis: SIMD3<Float>(0, 1, 0))
@@ -422,7 +430,7 @@ extension TableTennisExperienceModel {
             var light = ImageBasedLightComponent(source: .single(resource))
             light.intensityExponent = 0.72
             ambient.components.set(light)
-            ambient.components.set(ImageBasedLightReceiverComponent(imageBasedLight: ambient))
+            visualRootEntity?.parent?.components.set(ImageBasedLightReceiverComponent(imageBasedLight: ambient))
             generatedAmbientLightActive = true
         } else {
             generatedAmbientLightActive = false
@@ -549,7 +557,7 @@ extension TableTennisExperienceModel {
     func makeContactShadow(name: String, width: Float, depth: Float, alpha: CGFloat) -> ModelEntity {
         var material = visualShadowMaterial(alpha: alpha)
         material.faceCulling = .none
-        let entity = ModelEntity(mesh: .generateBox(width: width, height: 0.002, depth: depth), materials: [material])
+        let entity = ModelEntity(mesh: .generatePlane(width: width, depth: depth), materials: [material])
         entity.name = name
         entity.position = SIMD3<Float>(0, TableTennisMatchSimulation.tableHeight + 0.006, 0)
         entity.isEnabled = false
@@ -679,7 +687,7 @@ extension TableTennisExperienceModel {
 
         let ballPosition = simulation.position
         let overTable = simulation.isOverTable(ballPosition) && ballPosition.y >= TableTennisMatchSimulation.tableHeight
-        let shadowY = overTable ? TableTennisMatchSimulation.tableHeight + 0.007 : 0.004
+        let shadowY = overTable ? TableTennisMatchSimulation.tableHeight + 0.002 : 0.004
         let height = max(0.02, ballPosition.y - shadowY)
         let scale = min(2.1, 0.72 + height * 2.2)
         let alpha = CGFloat(max(0.055, min(0.22, 0.24 - height * 0.13)))
@@ -705,7 +713,7 @@ extension TableTennisExperienceModel {
 
         let position = paddle.position
         let overTable = simulation.isOverTable(position) && position.y >= TableTennisMatchSimulation.tableHeight
-        let shadowY = overTable ? TableTennisMatchSimulation.tableHeight + 0.009 : 0.004
+        let shadowY = overTable ? TableTennisMatchSimulation.tableHeight + 0.0025 : 0.004
         let height = max(0.02, position.y - shadowY)
         let scale = min(1.75, 0.72 + height * 1.45)
         let faceAxis = paddle.orientation.act(SIMD3<Float>(0, 0, 1))
@@ -750,8 +758,26 @@ extension TableTennisExperienceModel {
         flash.isEnabled = true
     }
 
-    func visualShadowMaterial(alpha: CGFloat) -> SimpleMaterial {
-        SimpleMaterial(color: UIColor.black.withAlphaComponent(alpha), roughness: 0.82, isMetallic: false)
+    private static let penumbra: TextureResource? = {
+        let size = 96
+        let space = CGColorSpaceCreateDeviceGray()
+        guard let ctx = CGContext(data:nil, width:size, height:size, bitsPerComponent:8, bytesPerRow:size,
+            space:space, bitmapInfo:CGImageAlphaInfo.none.rawValue),
+            let fade = CGGradient(colorSpace:space, colorComponents:[1,1,0.72,1,0.15,1,0,1],
+                                  locations:[0,0.22,0.7,1], count:4) else { return nil }
+        let center = CGPoint(x:48,y:48)
+        ctx.drawRadialGradient(fade, startCenter:center, startRadius:0, endCenter:center, endRadius:48, options:[])
+        guard let image = ctx.makeImage() else { return nil }
+        return try? TextureResource(image:image,options:.init(semantic:.raw))
+    }()
+
+    func visualShadowMaterial(alpha: CGFloat) -> UnlitMaterial {
+        var shadow = UnlitMaterial(color: .black)
+        shadow.blending = .transparent(opacity: .init(floatLiteral: Float(alpha)*1.65))
+        if let map = Self.penumbra {
+            shadow.blending = .transparent(opacity: .init(scale:Float(alpha)*1.65, texture:.init(map)))
+        }
+        return shadow
     }
 
     func alphaBucket(_ alpha: CGFloat) -> Int {

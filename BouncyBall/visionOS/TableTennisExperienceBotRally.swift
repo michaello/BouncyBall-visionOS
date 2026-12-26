@@ -90,25 +90,18 @@ extension TableTennisExperienceModel {
         rallyStatus = "\(hitter.label) \(style)"
         logRally("hit side=\(hitter.label) style=\(style) proficiency=\(botProficiency.rawValue) target=\(target.x),\(target.z) speed=\(speed) velocity=\(returnVelocity.x),\(returnVelocity.y),\(returnVelocity.z)")
         if paddleMode.usesHandMatchFlow && !autoRally && hitter == .right {
-            showBotReturnPaddle(from: hitter, direction: returnVelocity)
-            applyHit(
-                direction: returnVelocity,
-                speed: speed,
-                spin: spin,
-                contactLabel: rallyStatus,
-                showsPaddleProxy: false,
-                appliesSpeedScale: false
-            )
-        } else {
-            applyHit(
-                direction: returnVelocity,
-                speed: speed,
-                spin: spin,
-                contactLabel: rallyStatus,
-                showsPaddleProxy: false,
-                appliesSpeedScale: false
-            )
+            // The AI already moved the blade to contact. Preserve its position
+            // and momentum while the ball leaves the rubber.
+            leftIdlePaddleEntity?.isEnabled = false
         }
+        applyHit(
+            direction: returnVelocity,
+            speed: speed,
+            spin: spin,
+            contactLabel: rallyStatus,
+            showsPaddleProxy: false,
+            appliesSpeedScale: false
+        )
         if let courtPlan {
             injectReceiverIntercept(for: hitter.opponent, plan: courtPlan, now: now)
         }
@@ -302,22 +295,6 @@ extension TableTennisExperienceModel {
         )
     }
 
-    func showBotReturnPaddle(from hitter: RallySide, direction: SIMD3<Float>) {
-        let paddle = hitter == .left ? leftIdlePaddleEntity : rightIdlePaddleEntity
-        guard let paddle else { return }
-        let normal = length(direction) > 0.0001 ? normalize(direction) : SIMD3<Float>(hitter.forwardX, 0, 0)
-        paddle.position = clampedPaddlePositionAboveTable(
-            simulation.position - normal * 0.12 + SIMD3<Float>(0, 0.04, 0)
-        )
-        paddle.look(at: simulation.position, from: paddle.position, relativeTo: rootEntity)
-        paddle.isEnabled = true
-        if hitter == .right {
-            leftIdlePaddleEntity?.isEnabled = false
-        } else {
-            rightIdlePaddleEntity?.isEnabled = false
-        }
-    }
-
     func resetSimulatedGamePlayers(now: TimeInterval = Date().timeIntervalSinceReferenceDate) {
         leftSimulatedPlayerAI.reset(side: .left, now: now, configuration: simulatedGamePlayerConfiguration(for: .left))
         rightSimulatedPlayerAI.reset(side: .right, now: now, configuration: simulatedGamePlayerConfiguration(for: .right))
@@ -358,7 +335,7 @@ extension TableTennisExperienceModel {
                 configuration: configuration
             )
         }
-        setSimulatedGamePlayerPaddle(side, position: update.position, phase: update.phase, swingProgress: update.swingProgress)
+        setSimulatedGamePlayerPaddle(side, position: update.position, phase: update.phase, swingProgress: update.shot == nil ? update.swingProgress : 0)
         return update.shot
     }
 
@@ -416,13 +393,9 @@ extension TableTennisExperienceModel {
         guard let paddle else { return }
         let safePosition = clampedPaddlePositionAboveTable(position)
         paddle.position = safePosition
-        let faceTarget = simulatedGamePlayerPaddleFaceTarget(side, position: safePosition, phase: phase, swingProgress: swingProgress)
-        paddle.look(at: faceTarget, from: safePosition, relativeTo: rootEntity)
-        paddle.orientation = paddle.orientation * simulatedGamePlayerPaddleLocalRotation(
-            side,
-            position: safePosition,
-            phase: phase,
-            swingProgress: swingProgress
+        paddle.orientation = Self.botGrip(
+            from: paddle.orientation, forward: side.forwardX, lateral: safePosition.z,
+            phase: phase, progress: swingProgress, dt: fixedTimeStep
         )
         constrainPaddleAboveTable(paddle)
         if autoRally || side == .right {
@@ -437,84 +410,34 @@ extension TableTennisExperienceModel {
         side == .left ? .left : .right
     }
 
-    private func simulatedGamePlayerPaddleFaceTarget(
-        _ side: RallySide,
-        position: SIMD3<Float>,
-        phase: TableTennisSimulatedPlayerPhase,
-        swingProgress: Float
-    ) -> SIMD3<Float> {
-        if phase == .ready || phase == .recover {
-            return SIMD3<Float>(
-                side == .left ? -0.16 : 0.16,
-                position.y + 0.04,
-                position.z
-            )
-        }
-
-        let easedProgress = simulatedGamePlayerSmoothStep(swingProgress)
-        let xOffset: Float
-        let yOffset: Float
-        switch phase {
-        case .backswing:
-            xOffset = -side.forwardX * 0.18
-            yOffset = 0.09
-        case .swing:
-            xOffset = side.forwardX * (0.08 + 0.20 * easedProgress)
-            yOffset = -0.04 + 0.09 * easedProgress
-        default:
-            xOffset = side.forwardX * 0.05
-            yOffset = 0.02
-        }
-        // keep the look direction mostly level and always across the table.
-        // aiming straight at a ball right under the blade flips the face sideways
-        var toBall = simulation.position + SIMD3<Float>(xOffset, yOffset, 0) - position
-        toBall.y = max(-0.30, min(toBall.y, 0.30))
-        if side == .left {
-            toBall.x = max(toBall.x, 0.30)
-        } else {
-            toBall.x = min(toBall.x, -0.30)
-        }
-        return position + toBall
-    }
-
-    private func simulatedGamePlayerPaddleLocalRotation(
-        _ side: RallySide,
-        position: SIMD3<Float>,
-        phase: TableTennisSimulatedPlayerPhase,
-        swingProgress: Float
+    // The grip follows the player's reach, never the departing ball. The
+    // local -Z blade normal faces across the table and -Y runs down the handle.
+    static func botGrip(
+        from current: simd_quatf, forward: Float, lateral: Float,
+        phase: TableTennisSimulatedPlayerPhase, progress: Float, dt: Float
     ) -> simd_quatf {
-        let easedProgress = simulatedGamePlayerSmoothStep(swingProgress)
-        let sideSign: Float = side == .left ? 1 : -1
-        let tracksBall = phase == .tracking || phase == .backswing || phase == .swing
-        let aimRoll = tracksBall ? sideSign * max(-0.20, min((simulation.position.z - position.z) * 0.36, 0.20)) : 0
-        let aimPitch = tracksBall ? max(-0.18, min((simulation.position.y - position.y) * 0.30, 0.18)) : 0
-        let phaseRoll: Float
-        let phasePitch: Float
+        let reach = max(-1, min(lateral * forward / 0.55, 1))
+        let t = max(0, min(progress, 1))
+        let eased = t * t * (3 - 2 * t)
+        let stroke: Float
         switch phase {
-        case .backswing:
-            phaseRoll = -sideSign * 0.36
-            phasePitch = 0.18
-        case .swing:
-            phaseRoll = -sideSign * 0.36 + sideSign * 0.82 * easedProgress
-            phasePitch = 0.18 - 0.44 * easedProgress
-        case .recover:
-            phaseRoll = sideSign * 0.20 * (1 - easedProgress)
-            phasePitch = -0.09 * (1 - easedProgress)
-        case .tracking:
-            phaseRoll = aimRoll
-            phasePitch = aimPitch
-        case .ready:
-            phaseRoll = sideSign * 0.07
-            phasePitch = 0.04
+        case .ready: stroke = 0
+        case .tracking: stroke = -0.22
+        case .backswing: stroke = -1
+        case .swing: stroke = 2 * eased - 1
+        case .recover: stroke = 1 - eased
         }
-        let pitch = simd_quatf(angle: phasePitch + aimPitch, axis: SIMD3<Float>(1, 0, 0))
-        let roll = simd_quatf(angle: phaseRoll + aimRoll, axis: SIMD3<Float>(0, 0, 1))
-        return pitch * roll
-    }
-
-    private func simulatedGamePlayerSmoothStep(_ value: Float) -> Float {
-        let t = max(0, min(value, 1))
-        return t * t * (3 - 2 * t)
+        let yaw = -forward * Float.pi / 2 + 0.17 * reach + 0.13 * stroke
+        let pitch = -0.08 - 0.20 * stroke
+        let roll = -0.68 + 0.32 * reach + 0.33 * stroke
+        let target = simd_quatf(angle: yaw, axis: [0, 1, 0])
+            * simd_quatf(angle: pitch, axis: [1, 0, 0])
+            * simd_quatf(angle: roll, axis: [0, 0, 1])
+        // Bound angular travel even when a new intercept interrupts recovery.
+        let angle = 2 * acos(min(1, abs(simd_dot(current.vector, target.vector))))
+        let response: Float = phase == .swing ? 28 : 16
+        let fraction = min(1 - exp(-response * dt), 7 * dt / max(angle, 0.0001))
+        return simd_normalize(simd_slerp(current, target, fraction))
     }
 
     func rollBotShotError(profile: BotProficiencyProfile) -> BotShotError? {
