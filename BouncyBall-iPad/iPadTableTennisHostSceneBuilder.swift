@@ -1,6 +1,7 @@
 #if !os(visionOS)
 import SwiftUI
 import RealityKit
+import TableTennisPresentation
 import UIKit
 import os
 import simd
@@ -15,35 +16,24 @@ extension iPadTableTennisHostModel {
 
     @MainActor
     func buildTable(into root: Entity) {
-        let tableMaterial = SimpleMaterial(color: UIColor(red: 0.05, green: 0.32, blue: 0.25, alpha: 1), roughness: 0.38, isMetallic: false)
-        let lineMaterial = SimpleMaterial(color: .white, roughness: 0.2, isMetallic: false)
+        let tableMaterial = SimpleMaterial(color: UIColor(red: 0.035, green: 0.075, blue: 0.13, alpha: 1), roughness: 0.38, isMetallic: false)
         let netMaterial = SimpleMaterial(color: UIColor(white: 0.05, alpha: 0.84), roughness: 0.3, isMetallic: false)
 
         let tabletop = ModelEntity(mesh: .generateBox(width: Self.tableLength, height: Self.tableThickness, depth: Self.tableWidth), materials: [tableMaterial])
         tabletop.position = SIMD3<Float>(0, -Self.tableThickness * 0.5, 0)
         root.addChild(tabletop)
 
-        addLine(width: Self.tableLength, depth: 0.018, position: SIMD3<Float>(0, 0.006, 0), root: root, material: lineMaterial)
-        addLine(width: 0.018, depth: Self.tableWidth, position: SIMD3<Float>(-Self.tableLength * 0.5 + 0.012, 0.008, 0), root: root, material: lineMaterial)
-        addLine(width: 0.018, depth: Self.tableWidth, position: SIMD3<Float>(Self.tableLength * 0.5 - 0.012, 0.008, 0), root: root, material: lineMaterial)
-        addLine(width: Self.tableLength, depth: 0.018, position: SIMD3<Float>(0, 0.008, -Self.tableWidth * 0.5 + 0.012), root: root, material: lineMaterial)
-        addLine(width: Self.tableLength, depth: 0.018, position: SIMD3<Float>(0, 0.008, Self.tableWidth * 0.5 - 0.012), root: root, material: lineMaterial)
+        TournamentFinish.apply(to: tabletop, in: root, height: 0)
 
         buildTightNet(into: root, fallbackMaterial: netMaterial)
 
         for x in [-0.98, 0.98] {
             for z in [-0.52, 0.52] {
-                let leg = ModelEntity(mesh: .generateBox(width: 0.045, height: 0.62, depth: 0.045), materials: [SimpleMaterial(color: .brown, roughness: 0.6, isMetallic: false)])
+                let leg = ModelEntity(mesh: .generateBox(width: 0.045, height: 0.62, depth: 0.045), materials: [SimpleMaterial(color: .lightGray, roughness: 0.44, isMetallic: false)])
                 leg.position = SIMD3<Float>(Float(x), -0.33, Float(z))
                 root.addChild(leg)
             }
         }
-    }
-
-    func addLine(width: Float, depth: Float, position: SIMD3<Float>, root: Entity, material: SimpleMaterial) {
-        let line = ModelEntity(mesh: .generateBox(width: width, height: 0.006, depth: depth), materials: [material])
-        line.position = position
-        root.addChild(line)
     }
 
     @MainActor

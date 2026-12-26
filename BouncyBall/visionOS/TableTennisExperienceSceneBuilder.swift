@@ -524,44 +524,10 @@ extension TableTennisExperienceModel {
     }
 
     func buildVisualContactShadows(into root: Entity) {
-        let shadowRoot = Entity()
-        shadowRoot.name = "Fallback Contact Shadow Root"
-        root.addChild(shadowRoot)
-        visualShadowRootEntity = shadowRoot
-
-        let ballShadow = makeContactShadow(name: "Ball Contact Shadow", width: 0.13, depth: 0.085, alpha: 0.20)
-        ballContactShadowEntity = ballShadow
-        shadowRoot.addChild(ballShadow)
-
-        let paddleShadow = makeContactShadow(name: "Paddle Contact Shadow", width: 0.36, depth: 0.24, alpha: 0.16)
-        paddleContactShadowEntity = paddleShadow
-        shadowRoot.addChild(paddleShadow)
-
-        for x in [-0.98, 0.98] {
-            for z in [-0.52, 0.52] {
-                let shadow = makeContactShadow(name: "Table Leg Grounding Shadow", width: 0.18, depth: 0.12, alpha: 0.10)
-                shadow.position = SIMD3<Float>(Float(x), 0.003, Float(z))
-                visualStaticShadowEntities.append(shadow)
-                shadowRoot.addChild(shadow)
-            }
-        }
-
-        for z in [-TableTennisMatchSimulation.tableWidth * 0.5 - 0.05, TableTennisMatchSimulation.tableWidth * 0.5 + 0.05] {
-            let shadow = makeContactShadow(name: "Net Post Contact Shadow", width: 0.11, depth: 0.055, alpha: 0.11)
-            shadow.position = SIMD3<Float>(0, TableTennisMatchSimulation.tableHeight + 0.006, z)
-            visualStaticShadowEntities.append(shadow)
-            shadowRoot.addChild(shadow)
-        }
-    }
-
-    func makeContactShadow(name: String, width: Float, depth: Float, alpha: CGFloat) -> ModelEntity {
-        var material = visualShadowMaterial(alpha: alpha)
-        material.faceCulling = .none
-        let entity = ModelEntity(mesh: .generatePlane(width: width, depth: depth), materials: [material])
-        entity.name = name
-        entity.position = SIMD3<Float>(0, TableTennisMatchSimulation.tableHeight + 0.006, 0)
-        entity.isEnabled = false
-        return entity
+        let shadows = CourtShadows(foldingStand: authoredTableVisualLoaded, mat: true)
+        shadows.root.position.y = TableTennisMatchSimulation.tableHeight
+        root.addChild(shadows.root)
+        courtShadows = shadows
     }
 
     func buildTrainingProjectionFallback(into root: Entity) {
@@ -673,62 +639,16 @@ extension TableTennisExperienceModel {
     }
 
     func updateVisualEffects() {
-        updateBallContactShadow()
-        updatePaddleContactShadow()
+        if let shadows = courtShadows, shadows.root.isEnabled {
+            func position(_ entity: Entity?) -> SIMD3<Float>? {
+                guard let entity, entity.isEnabled else { return nil }
+                return entity.position(relativeTo: shadows.root)
+            }
+            shadows.update(ball: position(ballEntity),
+                           left: position(paddleProxyEntity) ?? position(leftIdlePaddleEntity),
+                           right: position(rightIdlePaddleEntity))
+        }
         updateNetImpactFlash()
-    }
-
-    func updateBallContactShadow() {
-        guard visualQuality.enablesFallbackShadows,
-              let shadow = ballContactShadowEntity else {
-            ballContactShadowEntity?.isEnabled = false
-            return
-        }
-
-        let ballPosition = simulation.position
-        let overTable = simulation.isOverTable(ballPosition) && ballPosition.y >= TableTennisMatchSimulation.tableHeight
-        let shadowY = overTable ? TableTennisMatchSimulation.tableHeight + 0.002 : 0.004
-        let height = max(0.02, ballPosition.y - shadowY)
-        let scale = min(2.1, 0.72 + height * 2.2)
-        let alpha = CGFloat(max(0.055, min(0.22, 0.24 - height * 0.13)))
-
-        shadow.position = SIMD3<Float>(ballPosition.x, shadowY, ballPosition.z)
-        shadow.scale = SIMD3<Float>(scale, 1, scale * 0.72)
-        let bucket = alphaBucket(alpha)
-        if bucket != ballShadowAlphaBucket {
-            shadow.model?.materials = [visualShadowMaterial(alpha: alpha)]
-            ballShadowAlphaBucket = bucket
-        }
-        shadow.isEnabled = ballPosition.y > 0
-    }
-
-    func updatePaddleContactShadow() {
-        guard visualQuality.enablesFallbackShadows,
-              let paddle = paddleProxyEntity,
-              paddle.isEnabled,
-              let shadow = paddleContactShadowEntity else {
-            paddleContactShadowEntity?.isEnabled = false
-            return
-        }
-
-        let position = paddle.position
-        let overTable = simulation.isOverTable(position) && position.y >= TableTennisMatchSimulation.tableHeight
-        let shadowY = overTable ? TableTennisMatchSimulation.tableHeight + 0.0025 : 0.004
-        let height = max(0.02, position.y - shadowY)
-        let scale = min(1.75, 0.72 + height * 1.45)
-        let faceAxis = paddle.orientation.act(SIMD3<Float>(0, 0, 1))
-        let yaw = atan2(faceAxis.x, faceAxis.z)
-
-        shadow.position = SIMD3<Float>(position.x, shadowY, position.z)
-        shadow.orientation = simd_quatf(angle: yaw, axis: SIMD3<Float>(0, 1, 0))
-        shadow.scale = SIMD3<Float>(scale, 1, scale * 0.70)
-        let alpha = CGFloat(max(0.045, min(0.18, 0.19 - height * 0.07)))
-        let bucket = alphaBucket(alpha)
-        if bucket != paddleShadowAlphaBucket {
-            shadow.model?.materials = [visualShadowMaterial(alpha: alpha)]
-            paddleShadowAlphaBucket = bucket
-        }
-        shadow.isEnabled = true
     }
 
     func triggerNetImpactFlash(at position: SIMD3<Float>, impactSpeed: Float) {
@@ -756,28 +676,6 @@ extension TableTennisExperienceModel {
             netFlashAlphaBucket = bucket
         }
         flash.isEnabled = true
-    }
-
-    private static let penumbra: TextureResource? = {
-        let size = 96
-        let space = CGColorSpaceCreateDeviceGray()
-        guard let ctx = CGContext(data:nil, width:size, height:size, bitsPerComponent:8, bytesPerRow:size,
-            space:space, bitmapInfo:CGImageAlphaInfo.none.rawValue),
-            let fade = CGGradient(colorSpace:space, colorComponents:[1,1,0.72,1,0.15,1,0,1],
-                                  locations:[0,0.22,0.7,1], count:4) else { return nil }
-        let center = CGPoint(x:48,y:48)
-        ctx.drawRadialGradient(fade, startCenter:center, startRadius:0, endCenter:center, endRadius:48, options:[])
-        guard let image = ctx.makeImage() else { return nil }
-        return try? TextureResource(image:image,options:.init(semantic:.raw))
-    }()
-
-    func visualShadowMaterial(alpha: CGFloat) -> UnlitMaterial {
-        var shadow = UnlitMaterial(color: .black)
-        shadow.blending = .transparent(opacity: .init(floatLiteral: Float(alpha)*1.65))
-        if let map = Self.penumbra {
-            shadow.blending = .transparent(opacity: .init(scale:Float(alpha)*1.65, texture:.init(map)))
-        }
-        return shadow
     }
 
     func alphaBucket(_ alpha: CGFloat) -> Int {

@@ -37,8 +37,7 @@ public final class TableTennisSceneRenderer {
     private var robotRoot: Entity?
     private var robotLeftArm: Entity?
     private var robotRightArm: Entity?
-    private var ballShadow: ModelEntity?
-    private var paddleShadow: ModelEntity?
+    public private(set) var courtShadows: CourtShadows?
     private var lightingRoot: Entity?
     private var imageBasedLightEntity: Entity?
 
@@ -394,15 +393,10 @@ public final class TableTennisSceneRenderer {
 
     private func buildGrounding() {
         guard configuration.showsGrounding else { return }
-        let ball = ModelEntity(mesh: resources.mesh(.shadowBall, configuration: configuration), materials: [resources.shadowMaterial])
-        ball.name = "Ball Contact Shadow"
-        rootEntity.addChild(ball)
-        ballShadow = ball
-
-        let paddle = ModelEntity(mesh: resources.mesh(.shadowPaddle, configuration: configuration), materials: [resources.shadowMaterial])
-        paddle.name = "Paddle Contact Shadow"
-        rootEntity.addChild(paddle)
-        paddleShadow = paddle
+        let shadows = CourtShadows(foldingStand: configuration.prefersAuthoredTable,
+                                   mat: !configuration.usesVirtualLighting && !configuration.prefersAuthoredTable)
+        courtShadows = shadows
+        rootEntity.addChild(shadows.root)
     }
 
     private func buildLighting() {
@@ -516,18 +510,9 @@ public final class TableTennisSceneRenderer {
     }
 
     private func updateGrounding(_ state: TableTennisVisualState) {
-        if let ballShadow {
-            ballShadow.isEnabled = state.ballVisible
-            ballShadow.position = SIMD3<Float>(state.ball.position.x, 0.006, state.ball.position.z)
-            let scale = max(0.35, 1 - max(0, state.ball.position.y) * 0.65)
-            ballShadow.scale = SIMD3<Float>(repeating: scale)
-        }
-        if let paddleShadow {
-            paddleShadow.isEnabled = state.leftPaddleVisible
-            paddleShadow.position = SIMD3<Float>(state.leftPaddle.position.x, 0.005, state.leftPaddle.position.z)
-            let scale = max(0.35, 1 - max(0, state.leftPaddle.position.y) * 0.45)
-            paddleShadow.scale = SIMD3<Float>(repeating: scale)
-        }
+        courtShadows?.update(ball: state.ballVisible ? state.ball.position : nil,
+                             left: state.leftPaddleVisible ? state.leftPaddle.position : nil,
+                             right: state.rightPaddleVisible ? state.rightPaddle.position : nil)
     }
 
     private func spawnEffects(at origin: SIMD3<Float>, time: TimeInterval, count: Int, celebration: Bool) {
@@ -614,8 +599,7 @@ public final class TableTennisSceneRenderer {
         robotRoot = nil
         robotLeftArm = nil
         robotRightArm = nil
-        ballShadow = nil
-        paddleShadow = nil
+        courtShadows = nil
         lightingRoot = nil
         imageBasedLightEntity = nil
     }

@@ -361,6 +361,10 @@ extension iPadTableTennisHostModel {
             rightScore: gameplay.snapshot.secondaryScore,
             robotMood: mood
         ))
+        presentationRenderer?.courtShadows?.update(
+            ball: ballEntity?.isEnabled == true ? ballEntity?.position : nil,
+            left: paddleEntity?.isEnabled == true ? paddleEntity?.position : nil,
+            right: opponentPaddleEntity?.isEnabled == true ? opponentPaddleEntity?.position : nil)
     }
 }
 #endif

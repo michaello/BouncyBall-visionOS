@@ -1,6 +1,7 @@
 #if os(visionOS)
 import SwiftUI
 import RealityKit
+import TableTennisPresentation
 import Combine
 import ARKit
 import UIKit
@@ -164,7 +165,7 @@ final class TableTennisExperienceModel {
     var trajectoryFrameCounter = 0
     @ObservationIgnored var visualRootEntity: Entity?
     @ObservationIgnored var visualLightingRootEntity: Entity?
-    @ObservationIgnored var visualShadowRootEntity: Entity?
+    @ObservationIgnored var courtShadows: CourtShadows?
     @ObservationIgnored var visualTrainingProjectionRootEntity: Entity?
     @ObservationIgnored var visualAmbientLightEntity: Entity?
     @ObservationIgnored var authoredTableVisualRootEntity: Entity?
@@ -179,10 +180,7 @@ final class TableTennisExperienceModel {
     @ObservationIgnored var nativeLightmapAPIsAvailable = false
     @ObservationIgnored var visualKeyLightEntity: Entity?
     @ObservationIgnored var visualProjectorEntity: Entity?
-    @ObservationIgnored var ballContactShadowEntity: ModelEntity?
-    @ObservationIgnored var paddleContactShadowEntity: ModelEntity?
     @ObservationIgnored var netImpactFlashEntity: ModelEntity?
-    @ObservationIgnored var visualStaticShadowEntities: [ModelEntity] = []
     @ObservationIgnored var visualThermalObserver: NSObjectProtocol?
     @ObservationIgnored var visualThermalQualityLimited = false
     var spatialAudioStatus = "Audio initializing"
@@ -205,8 +203,6 @@ final class TableTennisExperienceModel {
     @ObservationIgnored var lastSimulationUiPublishTime: TimeInterval = 0
     @ObservationIgnored var lastPublishedBounceCount = -1
     @ObservationIgnored var lastPublishedContactCount = -1
-    @ObservationIgnored var ballShadowAlphaBucket = -1
-    @ObservationIgnored var paddleShadowAlphaBucket = -1
     @ObservationIgnored var netFlashAlphaBucket = -1
     var netImpactFlashRemaining: Float = 0
     var paddleVisibleTime: Float = 0

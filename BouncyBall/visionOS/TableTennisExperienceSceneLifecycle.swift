@@ -164,15 +164,12 @@ extension TableTennisExperienceModel {
     func resetVisualOnlyEntityReferences() {
         visualRootEntity = nil
         visualLightingRootEntity = nil
-        visualShadowRootEntity = nil
+        courtShadows = nil
         visualTrainingProjectionRootEntity = nil
         visualAmbientLightEntity = nil
         visualKeyLightEntity = nil
         visualProjectorEntity = nil
-        ballContactShadowEntity = nil
-        paddleContactShadowEntity = nil
         netImpactFlashEntity = nil
-        visualStaticShadowEntities.removeAll()
         realityKit27VisualAPIsAvailable = false
         nativeSoftShadowsActive = false
         nativeProjectiveTrainingLightActive = false
@@ -186,8 +183,6 @@ extension TableTennisExperienceModel {
         lastAppliedTrajectoryMarkerCount = -1
         lastAppliedShowProjectedTrajectory = nil
         lastAppliedProjectedTrajectoryMarkerCount = -1
-        ballShadowAlphaBucket = -1
-        paddleShadowAlphaBucket = -1
         netFlashAlphaBucket = -1
     }
 
@@ -235,12 +230,9 @@ extension TableTennisExperienceModel {
 
         visualLightingRootEntity?.isEnabled = visualQuality != .off
         visualAmbientLightEntity?.isEnabled = visualQuality != .off
-        visualShadowRootEntity?.isEnabled = fallbackShadowsEnabled
+        courtShadows?.root.isEnabled = fallbackShadowsEnabled
         visualTrainingProjectionRootEntity?.isEnabled = projectionEnabled
         netImpactFlashEntity?.isEnabled = false
-        for shadow in visualStaticShadowEntities {
-            shadow.isEnabled = fallbackShadowsEnabled
-        }
         for detail in decorativeDetailEntities {
             detail.isEnabled = !visualThermalQualityLimited
         }
