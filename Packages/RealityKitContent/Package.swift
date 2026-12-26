@@ -50,6 +50,9 @@ let package = Package(
             swiftSettings: [
                 .enableUpcomingFeature("MemberImportVisibility")
             ]),
+        .executableTarget(
+            name: "RallyCapture",
+            dependencies: ["TableTennisPresentation", "RealityKitContent"]),
         .testTarget(
             name: "TableTennisPresentationTests",
             dependencies: ["TableTennisPresentation"],
