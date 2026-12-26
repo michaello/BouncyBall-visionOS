@@ -1,16 +1,31 @@
 #pragma once
 #include "Court.h"
+#include "Engine/Texture2D.h"
+#include "ImageUtils.h"
+#include "Kismet/GameplayStatics.h"
+#include "Sound/SoundWaveProcedural.h"
 #include "Components/InstancedStaticMeshComponent.h"
 #include "Components/PointLightComponent.h"
 #include "Serialization/JsonReader.h"
 #include "Serialization/JsonSerializer.h"
 
 namespace rally {
+inline bool usesHand(){
+#if defined(PLATFORM_VISIONOS) && PLATFORM_VISIONOS
+    return true;
+#else
+    return FParse::Param(FCommandLine::Get(),TEXT("XRHand"));
+#endif
+}
 struct Moving {
-    UInstancedStaticMeshComponent* Batch;
+    UStaticMeshComponent* Batch;
     int32 Index;
     FTransform Start;
     FString Id;
+    void move(const FTransform& Transform) const {
+        if(Index==INDEX_NONE)Batch->SetWorldTransform(Transform);
+        else CastChecked<UInstancedStaticMeshComponent>(Batch)->UpdateInstanceTransform(Index,Transform,true,true,true);
+    }
     void update(double T) const {
         FTransform Pose=Start;
         auto Point=Pose.GetLocation();
@@ -18,15 +33,19 @@ struct Moving {
         if(Id.StartsWith(TEXT("steam-")))Point.Z+=32*FMath::Sin(T+Point.X*.01);
         if(Id.StartsWith(TEXT("taxi-")))Point.Y+=600*FMath::Sin(T*.42);
         Pose.SetLocation(Point);
-        Batch->UpdateInstanceTransform(Index,Pose,true,true,true);
+        move(Pose);
     }
 };
 inline FVector vectorField(const TSharedPtr<FJsonObject>& O,const TCHAR* Key){
     const auto& A=O->GetArrayField(Key);
     return {A[0]->AsNumber(),A[1]->AsNumber(),A[2]->AsNumber()};
 }
-inline void street(AActor* OwnerObject,UCameraComponent* Eye,TArray<Moving>& Motion){
-    FString Phase=TEXT("A"),View=TEXT("player");
+struct Edits {
+    TArray<Moving> Sign;
+    UPointLightComponent* Lamp=nullptr;
+};
+inline void street(AActor* OwnerObject,UCameraComponent* Eye,TArray<Moving>& Motion,Edits& Changes){
+    FString Phase=usesHand()?TEXT("C"):TEXT("A"),View=TEXT("player");
     FParse::Value(FCommandLine::Get(),TEXT("Phase="),Phase);
     FParse::Value(FCommandLine::Get(),TEXT("View="),View);
     FString Recipe;
@@ -34,7 +53,7 @@ inline void street(AActor* OwnerObject,UCameraComponent* Eye,TArray<Moving>& Mot
     FFileHelper::LoadFileToString(Recipe,*(FPaths::ProjectContentDir()/TEXT("Evidence/recipe.json")));
     auto Reader=TJsonReaderFactory<>::Create(Recipe);
     if(!FJsonSerializer::Deserialize(Reader,Scene))UE_LOG(LogTemp,Fatal,TEXT("Corrupt scene recipe"));
-    if(!FParse::Param(FCommandLine::Get(),TEXT("XRHand"))){
+    if(!rally::usesHand()){
         for(auto& Item:Scene->GetArrayField(TEXT("cameras"))){
             auto Camera=Item->AsObject();
             if(Camera->GetStringField(TEXT("id"))!=View)continue;
@@ -44,6 +63,21 @@ inline void street(AActor* OwnerObject,UCameraComponent* Eye,TArray<Moving>& Mot
         }
     }
     if(Phase==TEXT("A"))return;
+    if(Phase==TEXT("C") || Phase==TEXT("D")){
+        TArray<uint8> Rain;
+        if(!FFileHelper::LoadFileToArray(Rain,*(FPaths::ProjectContentDir()/TEXT("Evidence/rain.pcm"))) || Rain.IsEmpty()){
+            UE_LOG(LogTemp,Fatal,TEXT("Missing rain ambience"));
+        }
+        auto* Wave=NewObject<USoundWaveProcedural>(OwnerObject);
+        Wave->SetSampleRate(24000);
+        Wave->NumChannels=1;
+        Wave->Duration=INDEFINITELY_LOOPING_DURATION;
+        Wave->QueueAudio(Rain.GetData(),Rain.Num());
+        Wave->OnSoundWaveProceduralUnderflow.BindLambda([Samples=MoveTemp(Rain)](USoundWaveProcedural* Source,int32){
+            Source->QueueAudio(Samples.GetData(),Samples.Num());
+        });
+        UGameplayStatics::PlaySoundAtLocation(OwnerObject,Wave,vectorField(Scene->GetObjectField(TEXT("audio")),TEXT("position")));
+    }
     auto* Cube=LoadObject<UStaticMesh>(nullptr,TEXT("/Engine/BasicShapes/Cube.Cube"));
     TMap<FString,UInstancedStaticMeshComponent*> Batches;
     for(auto& Item:Scene->GetArrayField(TEXT("assets"))){
@@ -51,24 +85,54 @@ inline void street(AActor* OwnerObject,UCameraComponent* Eye,TArray<Moving>& Mot
         bool Dynamic=O->GetStringField(TEXT("phase"))==TEXT("C");
         if(Dynamic && Phase==TEXT("B"))continue;
         auto Key=O->GetStringField(TEXT("material"));
-        auto*& Batch=Batches.FindOrAdd(Key);
+        auto Mat=Scene->GetObjectField(TEXT("materials"))->GetObjectField(Key);
+        // The stock emissive shaders do not support instancing on Metal.
+        const bool Separate=Mat->GetBoolField(TEXT("texture")) || Mat->GetNumberField(TEXT("glow"))>0;
+        auto*& Group=Batches.FindOrAdd(Key);
+        UStaticMeshComponent* Batch=Separate?nullptr:Group;
         if(!Batch){
-            auto Mat=Scene->GetObjectField(TEXT("materials"))->GetObjectField(Key);
             auto Color=vectorField(Mat,TEXT("color"))*(1.+Mat->GetNumberField(TEXT("glow")));
-            Batch=NewObject<UInstancedStaticMeshComponent>(OwnerObject);
+            if(Separate)Batch=NewObject<UStaticMeshComponent>(OwnerObject);
+            else {
+                Group=NewObject<UInstancedStaticMeshComponent>(OwnerObject);
+                Batch=Group;
+            }
             Batch->SetStaticMesh(Cube);
             Batch->SetCollisionEnabled(ECollisionEnabled::NoCollision);
-            Batch->SetMaterial(0,tint(Batch,FLinearColor(Color.X,Color.Y,Color.Z)));
+            if(Mat->GetBoolField(TEXT("texture"))){
+                auto* Shader=LoadObject<UMaterialInterface>(nullptr,TEXT("/Engine/EngineMaterials/EmissiveTexturedMaterial.EmissiveTexturedMaterial"));
+                auto* Wet=FImageUtils::ImportFileAsTexture2D(FPaths::ProjectContentDir()/TEXT("Evidence/wet.png"));
+                if(!Shader || !Wet) UE_LOG(LogTemp,Fatal,TEXT("Missing wet street material"));
+                auto* Road=UMaterialInstanceDynamic::Create(Shader,Batch);
+                Road->SetTextureParameterValue(TEXT("Texture"),Wet);
+                Batch->SetMaterial(0,Road);
+            } else if(Mat->GetNumberField(TEXT("glow"))>0){
+                auto* Shader=LoadObject<UMaterialInterface>(nullptr,TEXT("/Engine/EngineMaterials/EmissiveMeshMaterial.EmissiveMeshMaterial"));
+                if(!Shader) UE_LOG(LogTemp,Fatal,TEXT("Missing sign material"));
+                auto* Glow=UMaterialInstanceDynamic::Create(Shader,Batch);
+                Glow->SetVectorParameterValue(TEXT("Color"),FLinearColor(Color.X,Color.Y,Color.Z));
+                Batch->SetMaterial(0,Glow);
+            } else {
+                Batch->SetMaterial(0,tint(Batch,FLinearColor(Color.X,Color.Y,Color.Z)));
+            }
             Batch->RegisterComponent();
         }
         FTransform Pose(FQuat::Identity,vectorField(O,TEXT("position")),vectorField(O,TEXT("scale")));
-        int32 Index=Batch->AddInstance(Pose,true);
+        int32 Index=INDEX_NONE;
+        if(Separate)Batch->SetWorldTransform(Pose);
+        else Index=Group->AddInstance(Pose,true);
+        if(O->GetStringField(TEXT("id")).StartsWith(TEXT("sign01-"))){
+            Changes.Sign.Add(Moving{Batch,Index,Pose,Key});
+        }
         if(Dynamic)Motion.Add(Moving{Batch,Index,Pose,O->GetStringField(TEXT("id"))});
     }
+    int32 Count=0;
     for(auto& Item:Scene->GetArrayField(TEXT("lights"))){
+        if(Count++ >= (Phase==TEXT("D") ? 2 : 5))break;
         auto O=Item->AsObject();
         auto* Lamp=NewObject<UPointLightComponent>(OwnerObject);
         Lamp->RegisterComponent();
+        if(!Changes.Lamp)Changes.Lamp=Lamp;
         Lamp->SetWorldLocation(vectorField(O,TEXT("position")));
         auto RGB=vectorField(O,TEXT("color"));
         Lamp->SetLightColor(FLinearColor(RGB.X,RGB.Y,RGB.Z));

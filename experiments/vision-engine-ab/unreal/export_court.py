@@ -3,7 +3,7 @@ import re
 import struct
 import subprocess
 import shutil
-from recipe import ASSETS,HERE
+from recipe import ASSETS,HERE,STREET
 
 def vector(text):
     return [float(v) for v in text.strip('()').split(',')]
@@ -58,3 +58,9 @@ def stage(root):
     for name in ('FoldingTable','AuthoredPaddle'):export(name,out)
     shutil.copy2(root/'rally.jsonl',out/'rally.jsonl')
     shutil.copy2(root/'unreal/recipe.json',out/'recipe.json')
+
+    import wave
+    shutil.copy2(STREET/'wet.png',out/'wet.png')
+    with wave.open(str(STREET/'ambience.wav')) as audio:
+        assert (audio.getsampwidth(),audio.getframerate(),audio.getnchannels())==(2,24000,1)
+        (out/'rain.pcm').write_bytes(audio.readframes(audio.getnframes()))

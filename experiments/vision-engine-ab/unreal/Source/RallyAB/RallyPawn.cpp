@@ -1,4 +1,7 @@
 #include "RallyPawn.h"
+#include "UnrealClient.h"
+#include "RenderingThread.h"
+#include "RHICommandList.h"
 #include "Camera/CameraComponent.h"
 #include "Components/StaticMeshComponent.h"
 #include "Engine/StaticMesh.h"
@@ -35,10 +38,11 @@ ARallyPawn::ARallyPawn(){
 void ARallyPawn::BeginPlay(){
     Super::BeginPlay();
     SetActorLocationAndRotation(FVector(-200,0,0),FRotator::ZeroRotator);
+    FParse::Value(FCommandLine::Get(),TEXT("CaptureBase="),CaptureBase);
     Scripted=FParse::Param(FCommandLine::Get(),TEXT("Scripted"));
     Eye->SetRelativeLocation(FVector(0,0,160));
     Eye->SetRelativeRotation(FRotator(-18,0,0));
-    if(FParse::Param(FCommandLine::Get(),TEXT("XRHand"))){
+    if(rally::usesHand()){
         Eye->SetRelativeLocationAndRotation(FVector::ZeroVector,FRotator::ZeroRotator);
     }
     Ball->SetStaticMesh(LoadObject<UStaticMesh>(nullptr,TEXT("/Engine/BasicShapes/Sphere.Sphere")));
@@ -51,7 +55,7 @@ void ARallyPawn::BeginPlay(){
     Light->SetWorldLocation(FVector(-65,40,310));
     Light->SetIntensity(5500);
     Light->SetAttenuationRadius(650);
-    rally::street(this,Eye,Motion);
+    rally::street(this,Eye,Motion,Changes);
     if(FParse::Param(FCommandLine::Get(),TEXT("Replay"))){
         TArray<FString> Lines;
         FFileHelper::LoadFileToStringArray(Lines,*(FPaths::ProjectContentDir()/TEXT("Evidence/rally.jsonl")));
@@ -77,10 +81,59 @@ void ARallyPawn::Tick(float Delta){
         auto Q=Hand->GetComponentQuat();
         Bat=rally::input({P.X,P.Y,P.Z},{Q.X,Q.Y,Q.Z,Q.W});
         Valid=true;
-    } else if(PC && !Scripted && !FParse::Param(FCommandLine::Get(),TEXT("XRHand"))){
+    } else if(PC && !Scripted && !rally::usesHand()){
         Bat.p.z += Delta*(int(PC->IsInputKeyDown(EKeys::D))-int(PC->IsInputKeyDown(EKeys::A)));
         Bat.p.y += Delta*(int(PC->IsInputKeyDown(EKeys::W))-int(PC->IsInputKeyDown(EKeys::S)));
         Valid=true;
+    }
+    // Replay advances by the same 30 physics ticks per rendered sample as the Mac lab.
+    if(!CaptureBase.IsEmpty()){
+        // Measure serial completion of the previous frame, including engine tick overhead.
+        if(Frames.Num()){
+            ENQUEUE_RENDER_COMMAND(RallyFrameComplete)([](FRHICommandListImmediate& Commands){
+                Commands.SubmitAndBlockUntilGPUIdle();
+            });
+            FlushRenderingCommands();
+        }
+        double Now=FPlatformTime::Seconds();
+        if(RenderStep>=0 && RenderStep<240 && Frames.Num()){
+            Timings+=FString::Printf(TEXT("%d,%.6f\n"),FrameIndex,(Now-LastFrame)*1000.);
+        }
+        const double ElapsedMs=(Now-LastFrame)*1000.;
+        LastFrame=Now;
+        ++RenderStep;
+        if(RenderStep>=240 && Frames.Num() && Changes.Lamp && RenderStep<243){
+            if(RenderStep==240){
+                for(const auto& Part:Changes.Sign){
+                    FTransform Placement=Part.Start;
+                    Placement.AddToTranslation(FVector(0,0,20));
+                    Part.move(Placement);
+                }
+            } else if(RenderStep==241){
+                UE_LOG(LogTemp,Display,TEXT("AB sign %d %.6f"),Changes.Sign.Num(),ElapsedMs);
+                Changes.Lamp->SetIntensity(Changes.Lamp->Intensity*0.8f);
+            } else {
+                UE_LOG(LogTemp,Display,TEXT("AB light %.6f"),ElapsedMs);
+            }
+            return;
+        }
+        if(RenderStep>=240){
+            UE_LOG(LogTemp,Display,TEXT("AB peak %llu"),static_cast<unsigned long long>(FPlatformMemory::GetStats().PeakUsedPhysical));
+            FFileHelper::SaveStringToFile(Timings,*(CaptureBase+TEXT(".csv")),FFileHelper::EEncodingOptions::ForceUTF8WithoutBOM);
+            FPlatformMisc::RequestExit(false);
+            return;
+        }
+        if(Frames.Num()){
+            FrameIndex=FMath::Max(RenderStep,0)*30;
+            Time=FrameIndex/120.;
+            Delta=0;
+        } else {
+            Delta=1.f/120.f;
+        }
+        if(RenderStep==20 || RenderStep==120 || RenderStep==220){
+            FString File=FString::Printf(TEXT("%s-%d.png"),*CaptureBase,RenderStep/4);
+            FScreenshotRequest::RequestScreenshot(File,false,false);
+        }
     }
     Bank+=Delta;
     Time+=Delta;
