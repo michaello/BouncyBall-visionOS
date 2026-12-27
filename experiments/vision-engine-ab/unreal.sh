@@ -26,7 +26,9 @@ else
         for camera in player sideline low; do
             if [[ "$phase" == grey && "$camera" != player ]]; then continue; fi
             label="$dest/$phase-$camera"
-            mode=(-Replay "-Phase=$phase")
+            # Discrete replays jump 250 ms. Old occlusion queries can hide a ball
+            # that has already emerged from behind the table on the next sample.
+            mode=(-Replay "-Phase=$phase" "-ExecCmds=r.AllowOcclusionQueries 0")
             if [[ "$phase" == grey ]]; then mode=(-Scripted -Phase=A); fi
             open -n -g -W -a "$app" --args "$project" -game -RenderOffscreen -metal -unattended -NoSplash -NoSoundStartup -NoLiveCoding -NoVSync -ResX=1920 -ResY=1080 -ForceRes -Windowed "${mode[@]}" "-View=$camera" "-CaptureBase=$label" "-abslog=$label.log"
             for t in 5 30 55; do test -s "$label-$t.png"; done

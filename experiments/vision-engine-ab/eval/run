@@ -12,8 +12,11 @@ mkdir -p "$out/unreal" "$out/assets"
 trap 'echo "Harness failed. Check $out/build.log" >&2; exit 2' ERR
 cp "$ab/eval/cases.json" "$out/"
 {
-    git rev-parse HEAD
-    git diff --stat
+    if git rev-parse --is-inside-work-tree >/dev/null 2>&1; then
+        git rev-parse HEAD
+        git diff --stat
+    fi
+    shasum -a 256 "$ab/Fixture.swift" "$ab/eval/"{cases.json,score.py} "$pkg/Sources/RallyCapture/"*.swift
     python3 -c 'import PIL; print(PIL.__version__)'
     bash "$ab/fixture.sh" "$out"
     python3 "$ab/unreal/check.py" test "$out"
