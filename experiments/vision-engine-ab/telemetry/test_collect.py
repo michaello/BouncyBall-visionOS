@@ -232,6 +232,7 @@ class RecorderTests(unittest.TestCase):
             self.assertEqual(launcher.call_args.args[0][1], "bootstrap")
         args = plistlib.loads(plist.read_bytes())
         self.assertEqual(args["StartInterval"], 120)
+        self.assertNotEqual(args.get("ProcessType"), "Background")
         self.assertTrue(args["RunAtLoad"])
         self.assertEqual(args["ProgramArguments"][-2:], [str(self.root/"collect.py"), "once"])
         self.assertNotIn(self.target["id"], plist.read_text())

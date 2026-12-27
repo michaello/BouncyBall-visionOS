@@ -434,8 +434,10 @@ def install(root, config, plist=PLIST):
     save_json(root/"config.json", config)
     script = root/"collect.py"
     save(script, Path(__file__).read_bytes())
+    # Use normal scheduling for short CoreDevice calls. Background priority
+    # can starve discovery for longer than the wireless transfer timeout.
     job = dict(Label=LABEL, ProgramArguments=["/usr/bin/python3", "-I", str(script), "once"],
-               StartInterval=120, RunAtLoad=True, ProcessType="Background", Umask=0o077)
+               StartInterval=120, RunAtLoad=True, Umask=0o077)
     domain = "gui/"+str(os.getuid())
     subprocess.run(["/bin/launchctl", "bootout", domain+"/"+LABEL], capture_output=True)
     save(plist, plistlib.dumps(job))
