@@ -199,7 +199,14 @@ V shade(const Quad& f,V p,float v,const vector<int>& nearest,int sx,int sy){
     mist=sat(mist*1.25f);
     if(!cab && p.y<3.8f && abs(p.z)>2.9f && f.glow<.1f){
         float lantern=expf(-.48f*sq(p.x-3.55f)-.61f*sq(p.y-1.78f))*sat(-p.z-2.9f);
-        col=col*(.78f+.26f*lantern)+V{.29f,.093f,.012f}*lantern;
+        // The mint fluorescent inside the open workshop and its desk lamp
+        // throw diffuse light onto the walls even behind the roller housing.
+        float workshop=expf(-.23f*sq(p.x-4.f)-.45f*sq(p.y-1.53f))*sat((p.z-2.9f)*1.5f);
+        float bench=expf(-.84f*sq(p.x-5.f)-.65f*sq(p.z-5.7f)-.67f*sq(p.y-1.48f));
+        float tube=expf(-.37f*sq(p.x-3.25f)-.54f*sq(p.z-4.58f));
+        V bounce=V{.018f,.063f,.061f}*workshop+V{.29f,.153f,.052f}*bench+V{.009f,.049f,.044f}*tube;
+        col=col*(.78f+.26f*lantern+.63f*workshop)+V{.29f,.093f,.012f}*lantern;
+        col+=bounce*(.57f+.43f*occ)*(.6f+.8f*mx(f.color))*(.89f+.30f*wear);
     }
     col=col*(1-mist)+vapor*mist;
     if(p.y>3)col+=V{.025f,.068f,.09f}*sat((p.y-3)*.36f);
@@ -267,7 +274,7 @@ V road(int i,int j){
     float fleck=.44f*field(76*x,89*z)+.4f*fine+(base.x-.39f)*1.86f+normal.y*.76f;
     float wet=.34f+.38f*gloss+.17f*patch;
     V c=base*V{.153f,.243f,.267f}*(.94f+.28f*b+.35f*fleck+.18f*a);
-    c+=ref*ref*.66f*wet*(.83f+.66f*sat(1-view.y))*(.84f+fleck*.33f);
+    c+=ref*ref*.78f*wet*(.83f+.66f*sat(1-view.y))*(.84f+fleck*.33f);
     for(auto& l:L){
         if(abs(l.p.x-x)>6)continue;
         float dist=sq((l.p.x-x)*.52f)+sq(l.p.z-z);
@@ -279,6 +286,12 @@ V road(int i,int j){
     float alpha=expf(-off*off*3.f)*sat(.32f+streak+fleck*.24f+gloss*.5f);
     V side=z>0? V{.008f,.47f,.42f}:V{.85f,.103f,.024f};
     c+=side*alpha*(.50f+.33f*cos(x*1.65f+z*1.1f));
+    // Incidence changes across the aggregate. Cool light on the wet side of
+    // each stone and grazing neon in the gutter retain dark, dry gaps.
+    float rake=sat(.22f+normal.x*1.29f-normal.y*.69f+.52f*fleck-.28f*grit);
+    c+=V{.22f,.28f,.31f}*rake*(.52f+.48f*gloss);
+    float wash=expf(-2.42f*sq(z-2.18f+streak*.63f)-.071f*sq(x-1.83f));
+    c+=V{.035f,.54f,.48f}*wash*sat(.06f+streak+.44f*gloss+.35f*fleck);
     float amber=expf(-2.3f*sq(z+2.22f+streak*.56f)-.098f*sq(x-2.5f));
     c+=V{.58f,.241f,.038f}*amber*sat(.42f+gloss*.4f+fleck+streak);
     // Short slicks at the edges of the rally lane reveal reflected 3D signs in stereo.

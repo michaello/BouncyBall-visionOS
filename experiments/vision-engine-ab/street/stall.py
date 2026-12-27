@@ -489,8 +489,9 @@ def build(box, rod, light, panel, quad, x, s):
     B('backmenu-case', 0.72, 1.98, -2.30, 1.34, 0.62, 0.05, '3a2c1e', 0, 'wood')
     panel((x + 0.72, 1.98, Z(-2.27)), 1.26, 0.56, (0, 0, -s), _backmenu_art())
 
-    B('pricecard-back', -1.08, 0.78, 0.905, 0.88, 0.38, 0.015, '5d4a36', 0, 'wood')
-    panel((x - 1.08, 0.78, Z(0.92)), 0.82, 0.34, (0, 0, -s), _pricecard_art())
+    # Keep the price card on the return panel, clear of the enamel artwork.
+    B('pricecard-back', -1.699, 0.76, -0.08, 0.015, 0.38, 0.88, '5d4a36', 0, 'wood')
+    panel((x-1.712, 0.76, Z(-0.08)), 0.82, 0.34, (-1,0,0), _pricecard_art())
 
     B('open-back', 1.30, 1.98, 0.72, 0.54, 0.26, 0.025, '2b201c', 0, 'metal')
     R('open-cord', (1.22, 2.11, 0.72), (1.22, 2.49, 0.72), 0.005, '2e2c26', 0, 'metal')

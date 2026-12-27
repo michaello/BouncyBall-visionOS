@@ -184,6 +184,11 @@ shops=[
  ('好運麻雀','GOOD LUCK CLUB','62f8c1','033e45','18cfaa'),
  ('麗華照相','LAI WAH PHOTO','fbb4b0','412534','fb3c58'),
  ('廣發海味','KWONG FAT TRADING','fae495','12303b','f1ba62')]
+def enamel(name,width):
+    # Place original generated paint in the sign atlas, under physical metal trim.
+    with Image.open(here/'art'/f'{name}.png') as image:
+        return image.convert('RGB').resize((width,round(width*image.height/image.width)),Image.Resampling.LANCZOS)
+
 def storefront(x,s,j):
     z=s*4.42
     word,label,fg,bg,col=shops[j]
@@ -208,6 +213,12 @@ def storefront(x,s,j):
     closed=j in (0,3,10,13,16)
     if j==6:
         stall.build(box,rod,light,panel,quad,x,s)
+        # Vitreous enamel at the front of the stall, between the kick and worktop.
+        placard(-.35,.682,.916,2.07,.69,enamel("dragon",1008))
+        for h in (.335,1.031):
+            put("counter rail",-.35,h,.923,2.11,.018,.018,"ac733b")
+        for a in (-1.39,.69):
+            put("edge",a,.682,.924,.018,.71,.019,"a77945")
     elif j==8:
         repair.build(box,rod,light,panel,quad,x,s)
     elif closed:
@@ -270,7 +281,15 @@ def storefront(x,s,j):
             for a in [-1.63,-1.15]:
                 strip((a,2.6,.71),(a,1.89,.71),'423c35',.006)
             placard(-1.39,1.66,.71,.49,.65,menu(j))
-        if j in (7,9,1,11):
+        if j==11:
+            # The shutter is in front of the shop, with separate metal slats.
+            put('roller door',0,1.37,.44,3.44,2.35,.075,'263f40')
+            placard(0,1.36,.481,3.35,2.23,enamel('koi',1008))
+            for k in range(27):
+                put('raised edge',0,.25+k*.085,.486,3.39,.005,.01,'3c5353')
+            for a in (-1.71,1.71):
+                put('guide',a,1.38,.49,.055,2.38,.12,'414548')
+        if j in (7,9,1):
             # Venues with shop windows, roller doors and a display stand.
             for k in range(4):
                 put('dark-glass',-1.28+.836*k,1.49,.41,.804,2.18,.018,'19383b',.012,'glass')
@@ -514,19 +533,33 @@ def make():
     assemble();geometry()
     print('district',len(boxes),len(rods),len(lamps),len(panels),flush=True)
     dim=4096
-    # Faces near the table get more texels. Avoid filtering across seams.
-    scale=84
+    # A spectator can lean into both rows of shops. Budget by viewing distance
+    # from the entire walkable lane, not just the table center. Avoid allocating
+    # detailed islands to box faces which always point away from the lane.
+    surface=[]
+    for index,(c,u,v,color,g,m) in enumerate(geo):
+        x,y,z=c
+        distance=math.hypot(x,z,max(0,y-3))
+        weight=min(1,5/max(1,distance))**1.6
+        if 6.4<x<11.5 and y<1.9 and -3<z<-1:
+            weight=1.76
+        elif -1.9<x<7.9 and 2.85<abs(z)<7 and y<3.7:
+            weight=1.70
+        limit=1 if g>=1 else (8 if distance>20 else 320)
+        if index<6*len(boxes):
+            axis=(index//2)%3
+            side=1 if index%2 else -1
+            # Include the nearest interiors and both side alleys in the visibility volume.
+            if side*(c[axis]-(0,1.4,0)[axis]) > (7,2.4,7)[axis]:
+                limit=min(3,limit)
+        surface.append((mag(u)*weight,mag(v)*weight,limit))
+    scale=64
     while scale>1:
-        sizes=[]
-        for c,u,v,color,g,m in geo:
-            distance=math.sqrt(c[0]**2+c[2]**2+max(0,c[1]-3)**2)
-            density=scale*min(1,5/max(1,distance))**1.6
-            if 6.4<c[0]<11.5 and c[1]<1.9 and -3<c[2]<-1: density=scale*1.76
-            limit=1 if g>=1 else (8 if distance>20 else 256)
-            sizes.append(tuple(max(1,min(limit,int(density*mag(a)+.6))) for a in (u,v)))
+        sizes=[(max(1,min(cap,int(w*scale+.6))), max(1,min(cap,int(h*scale+.6))))
+               for w,h,cap in surface]
         rect=pack(sizes,dim,2)
         if rect:break
-        scale*=.83
+        scale*=.96
     if not rect: raise RuntimeError('Geometry atlas did not fit')
     print('texels per meter',scale,flush=True)
     export(0,[(g[0],g[1],g[2],r) for g,r in zip(geo,rect)],dim)
