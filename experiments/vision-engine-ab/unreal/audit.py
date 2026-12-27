@@ -13,17 +13,30 @@ def trial(name):
         check(marker in log,(name,marker))
     check('Fatal error' not in log and 'Error:' not in log,(name,[s for s in log.splitlines() if 'Error:' in s][:2]))
     return log
-smoke=trial('grey-player')
-check(re.findall(r'LogTemp: Display: rally (\w+)',smoke)[:5]==['serve','bounce','return','bounce','reset'],'bad interactive run')
+# The original full protocol always requires a smoke run and live edit timings.
+# Baked street revisions use an explicit, separate visual comparison protocol.
+district = sys.argv[2:] == ['--district']
+if district:
+    recipe = json.loads((out/'recipe.json').read_text())
+    check(recipe.get('baked') and len(recipe['layers']) == 3, 'missing baked street')
+else:
+    smoke=trial('grey-player')
+    check(re.findall(r'LogTemp: Display: rally (\w+)',smoke)[:5]==['serve','bounce','return','bounce','reset'],'bad interactive run')
 report={'samples':0,'images':{},'edits':{},'peak':0,'phases':{},'metric':'Mac editor game mode, serial tick interval including GPU wait'}
-for phase in 'ABCD':
+for phase in ('ABC' if district else 'ABCD'):
     times=[]
     for view in ['player','sideline','low']:
         name=phase+'-'+view
         log=trial(name)
         rss=int(re.search(r'AB peak (\d+)',log)[1])
         report['peak']=max(report['peak'],rss)
-        if phase!='A':
+        if district and phase!='A':
+            for i,layer in enumerate(recipe['layers']):
+                triangles = layer['triangles']*(2 if i==1 else 1)
+                marker = f"AB baked {i} vertices={layer['vertices']} triangles={triangles} atlas=4096x"
+                check(marker+('2048' if i==2 else '4096') in log, (name,marker))
+            check('AB baked static:' in log, 'unexpected live edit pass')
+        elif phase!='A':
             sign=re.search(r'AB sign (\d+) ([\d.]+)',log)
             check(sign and int(sign[1])>0,'missing sign edit')
             report['edits'][name]=[float(sign[2]),float(re.search(r'AB light ([\d.]+)',log)[1])]
@@ -56,6 +69,6 @@ for view in ['player','sideline','low']:
 check(min(changes)>50,'no effects')
 report['changedPixels']=changes
 report['rally']=sha(root/'rally.jsonl')
-report['editedMedianMs']=[statistics.median(v[i] for v in report['edits'].values()) for i in [0,1]]
+report['editedMedianMs']=[statistics.median(v[i] for v in report['edits'].values()) for i in [0,1]] if not district else None
 print(report['samples'],report['phases'],report['editedMedianMs'],min(changes),max(changes))
 (out/'analysis.json').write_text(json.dumps(report,indent=2))

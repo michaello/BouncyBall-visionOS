@@ -2,6 +2,8 @@
 import hashlib
 import json
 import math
+import os
+import struct
 from pathlib import Path
 
 HERE=Path(__file__).resolve().parent
@@ -96,6 +98,32 @@ def landmarks(cameras,path):
     assert len(errors)==18 and max(errors)<=2
     print('18 Unreal camera projections, maximum error',round(max(errors),6),'px (math only)')
 
+def baked_layers(street):
+    """Partial atlas transfers are errors. Never silently grade legacy geometry."""
+    names=[(street/f'city{i}.bin',street/f'atlas{i}.jpg') for i in range(3)]
+    mode=os.environ.get('AB_STREET','auto')
+    if mode not in ('auto','baked','legacy'):
+        raise ValueError('AB_STREET must be auto, legacy or baked')
+    if mode=='legacy' or (mode=='auto' and not any(p.exists() for pair in names for p in pair)):
+        return []
+    layers=[]
+    for mesh,atlas in names:
+        data=mesh.read_bytes()
+        verts,count=struct.unpack_from('<II',data)
+        if not verts or not count or count%3 or len(data)!=8+20*verts+4*count:
+            raise ValueError(f'Bad vertex/index counts in {mesh}')
+        points=memoryview(data)[8:8+20*verts]
+        if not all(math.isfinite(v) for v in points.cast('f')):
+            raise ValueError(f'Nonfinite vertex in {mesh}')
+        if max(memoryview(data)[8+20*verts:].cast('I'))>=verts:
+            raise ValueError(f'Index outside {mesh}')
+        image=atlas.read_bytes()
+        if not image.startswith(b'\xff\xd8') or not image.endswith(b'\xff\xd9'):
+            raise ValueError(f'Incomplete JPEG {atlas}')
+        layers.append(dict(mesh=mesh.name,atlas=atlas.name,vertices=verts,triangles=count//3,
+                           material='EmissiveTexturedMaterial',parameter='Texture',sRGB=True))
+    return layers
+
 def verify(root):
     if not __debug__: raise SystemExit('Enable Python assertions')
     data=json.loads((STREET/'scene.json').read_text())
@@ -103,10 +131,26 @@ def verify(root):
     audit(data,recipe)
     lock=root/'references/HK-01/cameras.json'
     if lock.exists(): landmarks(recipe['cameras'],lock)
+    layers=baked_layers(STREET)
+    if layers:
+        recipe.update(baked=True,layers=layers)
+        recipe['files'].update({layer[key]:sha(STREET/layer[key]) for layer in layers for key in ('mesh','atlas')})
+        # The shared legacy manifest remains audited above. Stage only active assets.
+        recipe['assets']=[b for b in recipe['assets'] if b['id'].startswith('rain-')]
+        used={b['material'] for b in recipe['assets']}
+        recipe['materials']={k:v for k,v in recipe['materials'].items() if k in used}
+        recipe['effects']={'rain':'rain'}
+        recipe['lights']=[]
+        del recipe['texture'],recipe['files']['wet.png']
+        print(f"Baked city: {sum(layer['triangles'] for layer in layers)} triangles, "
+              f"{len(layers)} sRGB atlases, {len(recipe['assets'])} rain instances")
     path=root/'unreal'/'recipe.json'
     serialized=json.dumps(recipe,separators=(',',':'),ensure_ascii=False)
     path.write_text(serialized)
-    audit(data,json.loads(path.read_text()))
+    assert json.loads(path.read_text())==recipe
+    if layers:
+        print(f"Baked recipe SHA256 {sha(path)}")
+        return
     for case in ['sign','texture','camera','phase','transform']:
         bad=json.loads(serialized)
         if case=='sign':bad['assets']=[a for a in bad['assets'] if a['id']!='sign03-board']

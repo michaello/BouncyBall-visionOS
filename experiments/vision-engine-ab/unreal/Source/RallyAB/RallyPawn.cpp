@@ -1,5 +1,8 @@
 #include "RallyPawn.h"
 #include "UnrealClient.h"
+#include "Engine/GameViewportClient.h"
+#include "Engine/World.h"
+#include "HAL/IConsoleManager.h"
 #include "RenderingThread.h"
 #include "RHICommandList.h"
 #include "Camera/CameraComponent.h"
@@ -39,6 +42,18 @@ void ARallyPawn::BeginPlay(){
     Super::BeginPlay();
     SetActorLocationAndRotation(FVector(-200,0,0),FRotator::ZeroRotator);
     FParse::Value(FCommandLine::Get(),TEXT("CaptureBase="),CaptureBase);
+    Eye->SetPostProcessBlendWeight(1.f);
+    Eye->PostProcessSettings.bOverride_MotionBlurAmount=true;
+    Eye->PostProcessSettings.MotionBlurAmount=0.f;
+    if(!CaptureBase.IsEmpty()){
+        // The sampled poses are 250 ms apart. Temporal accumulation produces
+        // false duplicates of a fast paddle even with motion blur disabled.
+        if(auto* AA=IConsoleManager::Get().FindConsoleVariable(TEXT("r.AntiAliasingMethod")))
+            AA->Set(1,ECVF_SetByCode);
+        GAreScreenMessagesEnabled=false;
+        GScreenMessagesRestoreState=false;
+        if(auto* Viewport=GetWorld()->GetGameViewport())Viewport->SetEnabledStats(TArray<FString>());
+    }
     Scripted=FParse::Param(FCommandLine::Get(),TEXT("Scripted"));
     Eye->SetRelativeLocation(FVector(0,0,160));
     Eye->SetRelativeRotation(FRotator(-18,0,0));
@@ -53,9 +68,10 @@ void ARallyPawn::BeginPlay(){
     auto* Light=NewObject<UPointLightComponent>(this);
     Light->RegisterComponent();
     Light->SetWorldLocation(FVector(-65,40,310));
-    Light->SetIntensity(5500);
+    Light->SetIntensity(8800);
+    Light->SetSourceRadius(24.f);
     Light->SetAttenuationRadius(650);
-    rally::street(this,Eye,Motion,Changes);
+    rally::street(this,Eye,Ball,Motion,Changes);
     if(FParse::Param(FCommandLine::Get(),TEXT("Replay"))){
         TArray<FString> Lines;
         FFileHelper::LoadFileToStringArray(Lines,*(FPaths::ProjectContentDir()/TEXT("Evidence/rally.jsonl")));

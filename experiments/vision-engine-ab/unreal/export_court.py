@@ -1,9 +1,10 @@
 """Flatten the two known Blender USD assets; reject changed transform conventions."""
 import re
+import json
 import struct
 import subprocess
 import shutil
-from recipe import ASSETS,HERE,STREET
+from recipe import ASSETS,HERE,STREET,sha
 
 def vector(text):
     return [float(v) for v in text.strip('()').split(',')]
@@ -57,10 +58,19 @@ def stage(root):
     out.mkdir(parents=True,exist_ok=True)
     for name in ('FoldingTable','AuthoredPaddle'):export(name,out)
     shutil.copy2(root/'rally.jsonl',out/'rally.jsonl')
+    recipe=json.loads((root/'unreal/recipe.json').read_text())
+    if recipe.get('baked'):
+        for layer in recipe['layers']:
+            for key in ('atlas','mesh'):
+                name=layer[key]
+                shutil.copy2(STREET/name,out/name)
+                if sha(out/name)!=recipe['files'][name]:
+                    raise ValueError('Staging checksum mismatch: '+name)
+    else:
+        shutil.copy2(STREET/'wet.png',out/'wet.png')
     shutil.copy2(root/'unreal/recipe.json',out/'recipe.json')
 
     import wave
-    shutil.copy2(STREET/'wet.png',out/'wet.png')
     with wave.open(str(STREET/'ambience.wav')) as audio:
         assert (audio.getsampwidth(),audio.getframerate(),audio.getnchannels())==(2,24000,1)
         (out/'rain.pcm').write_bytes(audio.readframes(audio.getnframes()))

@@ -39,7 +39,11 @@ inline void mesh(UProceduralMeshComponent* Part,const FString& File){
         }
         for(auto& N:Normals)N.Normalize();
         Part->CreateMeshSection(I,Points,Indices,Normals,TArray<FVector2D>(),TArray<FColor>(),TArray<FProcMeshTangent>(),false);
-        Part->SetMaterial(I,tint(Part,FLinearColor(R,G,B)));
+        // The two thin outer rubber skins are dark from the player's side in a night court.
+        FLinearColor Paint(R,G,B);
+        if(File==TEXT("AuthoredPaddle.bin") && (I==5 || I==23) && Sections==26)
+            Paint=FLinearColor(.93f,.014f,.028f);
+        Part->SetMaterial(I,tint(Part,Paint));
     }
     if(Data.IsError()||Data.Tell()!=Bytes.Num()||Sections<=0)
         UE_LOG(LogTemp,Fatal,TEXT("Damaged authored asset %s"),*File);

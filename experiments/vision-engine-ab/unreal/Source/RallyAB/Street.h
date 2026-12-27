@@ -1,5 +1,5 @@
 #pragma once
-#include "Court.h"
+#include "BakedStreet.h"
 #include "Engine/Texture2D.h"
 #include "ImageUtils.h"
 #include "Kismet/GameplayStatics.h"
@@ -44,7 +44,7 @@ struct Edits {
     TArray<Moving> Sign;
     UPointLightComponent* Lamp=nullptr;
 };
-inline void street(AActor* OwnerObject,UCameraComponent* Eye,TArray<Moving>& Motion,Edits& Changes){
+inline void street(AActor* OwnerObject,UCameraComponent* Eye,UStaticMeshComponent* Ball,TArray<Moving>& Motion,Edits& Changes){
     FString Phase=usesHand()?TEXT("C"):TEXT("A"),View=TEXT("player");
     FParse::Value(FCommandLine::Get(),TEXT("Phase="),Phase);
     FParse::Value(FCommandLine::Get(),TEXT("View="),View);
@@ -54,6 +54,10 @@ inline void street(AActor* OwnerObject,UCameraComponent* Eye,TArray<Moving>& Mot
     auto Reader=TJsonReaderFactory<>::Create(Recipe);
     if(!FJsonSerializer::Deserialize(Reader,Scene))UE_LOG(LogTemp,Fatal,TEXT("Corrupt scene recipe"));
     if(!rally::usesHand()){
+        Eye->SetAspectRatio(16.f/9.f);
+        Eye->SetConstraintAspectRatio(false);
+        Eye->bOverrideAspectRatioAxisConstraint=true;
+        Eye->SetAspectRatioAxisConstraint(EAspectRatioAxisConstraint::AspectRatio_MaintainXFOV);
         for(auto& Item:Scene->GetArrayField(TEXT("cameras"))){
             auto Camera=Item->AsObject();
             if(Camera->GetStringField(TEXT("id"))!=View)continue;
@@ -63,6 +67,31 @@ inline void street(AActor* OwnerObject,UCameraComponent* Eye,TArray<Moving>& Mot
         }
     }
     if(Phase==TEXT("A"))return;
+    bool Baked=false;
+    Scene->TryGetBoolField(TEXT("baked"),Baked);
+    if(Baked){
+        bakedExposure(Eye);
+        loadCity(OwnerObject);
+        // The 40 mm ball crosses deep shadow on both sides of the net.
+        // Give it a stable, warm ivory value against asphalt and the dark table.
+        auto* Ivory=LoadObject<UMaterialInterface>(nullptr,TEXT("/Engine/EngineMaterials/EmissiveMeshMaterial.EmissiveMeshMaterial"));
+        if(!Ivory)UE_LOG(LogTemp,Fatal,TEXT("Missing ball material"));
+        auto* Shell=UMaterialInstanceDynamic::Create(Ivory,Ball);
+        Shell->SetVectorParameterValue(TEXT("Color"),FLinearColor(.98f,.87f,.68f));
+        Ball->SetMaterial(0,Shell);
+        // The lightmap is unlit. These two small pools affect moving equipment only.
+        for(int32 Side : {-1,1}){
+            auto* Fill=NewObject<UPointLightComponent>(OwnerObject);
+            Fill->RegisterComponent();
+            Fill->SetWorldLocation(FVector(-243,Side*116,157));
+            Fill->SetLightColor(Side<0 ? FLinearColor(1.f,.44f,.39f) : FLinearColor(.28f,.68f,1.f));
+            Fill->SetIntensity(3900);
+            Fill->SetCastShadows(false);
+            Fill->SetAttenuationRadius(484);
+        }
+        UE_LOG(LogTemp,Display,TEXT("AB baked static: sign and light edit timings unavailable"));
+        if(Phase==TEXT("B"))return;
+    }
     if(Phase==TEXT("C") || Phase==TEXT("D")){
         TArray<uint8> Rain;
         if(!FFileHelper::LoadFileToArray(Rain,*(FPaths::ProjectContentDir()/TEXT("Evidence/rain.pcm"))) || Rain.IsEmpty()){
@@ -82,6 +111,7 @@ inline void street(AActor* OwnerObject,UCameraComponent* Eye,TArray<Moving>& Mot
     TMap<FString,UInstancedStaticMeshComponent*> Batches;
     for(auto& Item:Scene->GetArrayField(TEXT("assets"))){
         auto O=Item->AsObject();
+        if(Baked && !O->GetStringField(TEXT("id")).StartsWith(TEXT("rain-")))continue;
         bool Dynamic=O->GetStringField(TEXT("phase"))==TEXT("C");
         if(Dynamic && Phase==TEXT("B"))continue;
         auto Key=O->GetStringField(TEXT("material"));
@@ -125,6 +155,10 @@ inline void street(AActor* OwnerObject,UCameraComponent* Eye,TArray<Moving>& Mot
             Changes.Sign.Add(Moving{Batch,Index,Pose,Key});
         }
         if(Dynamic)Motion.Add(Moving{Batch,Index,Pose,O->GetStringField(TEXT("id"))});
+    }
+    if(Baked){
+        UE_LOG(LogTemp,Display,TEXT("AB animated rain=%d"),Motion.Num());
+        return;
     }
     int32 Count=0;
     for(auto& Item:Scene->GetArrayField(TEXT("lights"))){
