@@ -51,5 +51,9 @@ report = dict(platform=platform.platform(), metric='sequential offscreen wall ms
               samples=len(trace),resolution=[1920,1080],phases=phases,maxProjectionErrorPx=max(errors),
               maxMetalAllocatedBytes=max(int(r['metal_allocated_bytes']) for r in trace),
               rally=sha(root/'rally.jsonl'),scene=sha(street/'scene.json'),images=digests)
+if (street/'city0.bin').exists():
+    report['bakedAssets'] = {p.name:sha(p) for i in range(3)
+                             for p in (street/f'city{i}.bin',street/f'atlas{i}.jpg')}
+    report['storefrontEdit'] = 'Unavailable in single baked mesh'
 (out/'analysis.json').write_text(json.dumps(report,indent=2))
 print(len(trace),'samples',len(digests),'captures','projection error',max(errors),'px',phases)

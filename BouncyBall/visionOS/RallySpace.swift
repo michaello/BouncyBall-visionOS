@@ -55,6 +55,10 @@ final class RallyCourt {
         config.targetSurface = .hidden
         config.showsRobot = false
         let renderer = TableTennisSceneRenderer(configuration:config)
+        if let venue {
+            do { try await venue.dressCourt(renderer.rootEntity) }
+            catch { print("AB court finish error", error) }
+        }
         scene = renderer
         fallback = renderer.diagnosticsSnapshot().assetSource != .authored
         content.add(renderer.rootEntity)
@@ -249,7 +253,7 @@ struct RallyControls: View {
                     ForEach(RallyCourt.Mode.allCases,id:\.self) { Text($0.rawValue).tag($0) }
                 }.pickerStyle(.segmented).frame(width:330)
                 Text(court.score).font(.title.monospacedDigit())
-                Button("Exit") { Task { await dismiss() } }
+                Button("Exit") { Task { await dismiss() } }.fixedSize()
             }
             if court.fallback { Text("Folding table unavailable. Using procedural table.") }
             Text(court.roomName + " " + court.status)

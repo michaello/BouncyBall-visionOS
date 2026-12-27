@@ -19,12 +19,16 @@ struct TableTennisAppView: View {
                 TableTennisSceneView(model: model)
             }
         }
-        .ornament(visibility: .visible, attachmentAnchor: .scene(.bottomFront), contentAlignment: .top) {
+        // Put the street controls beside the table so the entire net stays visible.
+        .ornament(visibility: .visible, attachmentAnchor: .scene(court.active && court.immersive ? .bottomLeading : .bottomFront),
+                  contentAlignment: court.active && court.immersive ? .topTrailing : .top) {
             if court.active {
                 VStack {
                     RallyControls(court: court)
                     MonitorButton(model:model,court:court)
                 }
+                .rotation3DEffect(.degrees(court.immersive ? 20 : 0), axis: (0,1,0))
+                .padding(.trailing, court.immersive ? 95 : 0)
             } else {
                 VStack {
                     if failed { Text("Close other immersive spaces and retry. Volume play is available.") }

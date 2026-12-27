@@ -21,6 +21,12 @@ for label in cold warm; do
         --product RallyCapture -c release 2>&1 | tee "$out/$label.log"
 done
 exe="$scratch/release/RallyCapture"
-du -skL "$exe" "$scratch"/release/*.bundle "$street/scene.json" "$street/wet.png" "$street/ambience.wav" > "$out/sizeKiB.txt"
+assets=("$street/scene.json" "$street/ambience.wav")
+if [[ -f "$street/city0.bin" ]]; then
+    for i in 0 1 2; do assets+=("$street/city$i.bin" "$street/atlas$i.jpg"); done
+else
+    assets+=("$street/wet.png")
+fi
+du -skL "$exe" "$scratch"/release/*.bundle "${assets[@]}" > "$out/sizeKiB.txt"
 /usr/bin/time -l "$exe" "$root" "$street" 2>&1 | tee "$out/capture.log"
 python3 "$package/check_capture.py" "$root" "$street"

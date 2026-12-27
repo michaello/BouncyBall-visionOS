@@ -16,10 +16,13 @@ enum Invalid: Error { case input, fallback, edit }
 @MainActor @main struct Trial {
     static func main() async throws {
         let args = CommandLine.arguments
-        guard args.count == 3 else { throw Invalid.input }
+        let showcase = args.count == 4 && args[3] == "--showcase"
+        let film = args.count == 4 && args[3] == "--film"
+        let preview = film || showcase || (args.count == 4 && args[3] == "--preview")
+        guard args.count == 3 || preview else { throw Invalid.input }
         let run = URL(fileURLWithPath: args[1], isDirectory: true)
         let path = URL(fileURLWithPath: args[2], isDirectory: true)
-        let out = run.appendingPathComponent("realitykit")
+        let out = run.appendingPathComponent(showcase ? "showcase" : preview ? "preview" : "realitykit")
         let court = run.appendingPathComponent("references/Court-A")
         for folder in [out,court] {
             try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
@@ -40,6 +43,7 @@ enum Invalid: Error { case input, fallback, edit }
         guard game.diagnosticsSnapshot().assetSource == .authored,
               let player = game.rootEntity.findEntity(named: "Left Paddle") else { throw Invalid.fallback }
         let blade = try await Entity(named: "AuthoredPaddle", in: realityKitContentBundle)
+        blade.name = "AB Blade"
         player.children.removeAll()
         player.addChild(blade)
         blade.scale *= 0.16 / blade.visualBounds(relativeTo: player).extents.x
@@ -59,20 +63,31 @@ enum Invalid: Error { case input, fallback, edit }
         var edits = "task,first_frame_ms\n"
         let device = MTLCreateSystemDefaultDevice()!
         print("GPU", device.name)
-        for phase in ["A","B","C","D"] {
-            if phase == "B" {
+        for phase in (preview ? ["C"] : ["A","B","C","D"]) {
+            if phase == "B" || preview {
                 let venue = try await Street(scene, path)
                 target.renderer.entities.append(venue.root)
+                try await venue.dressCourt(game.rootEntity)
                 street = venue
             }
             let dynamic = phase == "C" || phase == "D"
             street?.motion.isEnabled = dynamic
-            if phase == "C" { street?.audio?.play() }
+            if phase == "C" && !preview { street?.audio?.play() }
             if phase == "D" {
                 // Restrict real-time light count while keeping all emissive geometry.
                 for e in street!.lamps.dropFirst(2) { e.isEnabled = false }
             }
-            for view in scene.cameras {
+            if film, let street {
+                try await record(target, game, street, frames, path, run)
+                return
+            }
+            let angles: [Venue.View] = [
+                .init(id:"crosscourt",eye:[-3.2,1.33,1.54],target:[1.13,1.67,0.08],fov:49),
+                .init(id:"serve",eye:[-2.55,1.32,-0.51],target:[0.38,1.32,-0.04],fov:54),
+                .init(id:"alley",eye:[-4.36,1.18,0.86],target:[3,2.06,-0.22],fov:52),
+                .init(id:"corner",eye:[-2.55,1.63,-2.1],target:[0.73,1.55,-0.3],fov:58)
+            ]
+            for view in (showcase ? angles : scene.cameras) {
                 target.camera.camera.fieldOfViewInDegrees = view.fov
                 target.camera.camera.fieldOfViewOrientation = .vertical
                 target.camera.look(at: view.target, from: view.eye, relativeTo: nil)
@@ -88,7 +103,8 @@ enum Invalid: Error { case input, fallback, edit }
                     try projections.write(to: out.appendingPathComponent("projection.csv"), atomically: true, encoding: .utf8)
                 }
                 for _ in 0..<5 { _ = try await target.render() }
-                for tick in stride(from: 0, to: frames.count, by: 30) {
+                let ticks = showcase ? [600,3600,6600] : preview ? [3600] : Array(stride(from: 0, to: frames.count, by: 30))
+                for tick in ticks {
                     let f = frames[tick]
                     let start = ProcessInfo.processInfo.systemUptime
                     game.apply(.init(time: f.t, ball: .init(position: f.ball),
@@ -114,15 +130,69 @@ enum Invalid: Error { case input, fallback, edit }
                 try log.write(to: out.appendingPathComponent("trace.csv"), atomically: true, encoding: .utf8)
             }
         }
-        guard let street, !street.storefront.children.isEmpty, let light = street.lamps.first else { throw Invalid.edit }
-        let start = ProcessInfo.processInfo.systemUptime
-        street.storefront.position.y += 0.2
-        _ = try await target.render()
+        if preview { return }
+        guard let street, let light = street.lamps.first else { throw Invalid.edit }
+        if street.isBaked {
+            // Individual signs are part of the baked atlas. Never count a no-op as an edit.
+            print("Storefront time unavailable for baked atlas")
+        } else {
+            guard !street.storefront.children.isEmpty else { throw Invalid.edit }
+            let start = ProcessInfo.processInfo.systemUptime
+            street.storefront.position.y += 0.2
+            _ = try await target.render()
+            let next = ProcessInfo.processInfo.systemUptime
+            edits += "raise_sign_20cm,\((next-start)*1000)\n"
+        }
         let next = ProcessInfo.processInfo.systemUptime
-        edits += "raise_sign_20cm,\((next-start)*1000)\n"
         light.components[PointLightComponent.self]?.intensity *= 0.8
         _ = try await target.render()
         edits += "dim_light_20pct,\((ProcessInfo.processInfo.systemUptime-next)*1000)\n"
         try edits.write(to: out.appendingPathComponent("edits.csv"), atomically: true, encoding: .utf8)
+    }
+
+    // Native geometry, one uninterrupted camera move, every second tick of the actual rally.
+    private static func record(_ capture: Capture, _ game: TableTennisSceneRenderer,
+                               _ street: Street, _ frames: [Frame], _ venue: URL, _ run: URL) async throws {
+        let pipe = Pipe()
+        let encoder = Process()
+        encoder.executableURL = URL(fileURLWithPath: "/usr/bin/env")
+        encoder.arguments = [
+            "ffmpeg", "-hide_banner", "-loglevel", "error", "-y",
+            "-f", "rawvideo", "-pixel_format", "bgra", "-video_size", "1920x1080",
+            "-framerate", "60", "-i", "pipe:0", "-i", venue.appendingPathComponent("ambience.wav").path,
+            "-c:v", "libx264", "-threads", "4", "-crf", "16", "-preset", "fast", "-pix_fmt", "yuv420p",
+            "-c:a", "aac", "-b:a", "160k", "-movflags", "+faststart", "-t", "8",
+            run.appendingPathComponent("Mong-Kok.mp4").path
+        ]
+        encoder.standardInput = pipe
+        try encoder.run()
+        let stream = pipe.fileHandleForWriting
+        do {
+            capture.camera.camera.fieldOfViewOrientation = .vertical
+            for i in 0..<480 {
+                let t = Float(i)/479
+                let sweep = 0.5 - 0.5*cos(t * .pi)
+                let eye = V(-4.16 + 1.63*sweep, 1.19 + 0.42*sweep, 1.45 - 3.36*sweep)
+                let aim = V(2.28 - 1.61*sweep, 1.88 - 0.4*sweep, 0.04 - 0.29*sweep)
+                capture.camera.camera.fieldOfViewInDegrees = 50 + 6*sweep
+                capture.camera.look(at: aim, from: eye, relativeTo: nil)
+                let f = frames[2*i]
+                game.apply(.init(time: f.t, ball: .init(position: f.ball),
+                    leftPaddle: .init(position: f.paddle, orientation: f.rotation), rightPaddleVisible: false))
+                street.apply(Float(f.t))
+                if i == 0 {
+                    for _ in 0..<6 { _ = try await capture.render() }
+                }
+                _ = try await capture.render()
+                try stream.write(contentsOf: capture.pixels())
+            }
+            try stream.close()
+        } catch {
+            try? stream.close()
+            encoder.waitUntilExit()
+            throw error
+        }
+        encoder.waitUntilExit()
+        guard encoder.terminationStatus == 0 else { throw Invalid.input }
     }
 }

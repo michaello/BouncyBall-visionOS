@@ -3,7 +3,7 @@ set -euo pipefail
 : "${RUN:?set RUN}"
 src=experiments/vision-engine-ab/street
 dest=BouncyBall/visionOS
-cp "$src"/{ambience.wav,scene.json,wet.png} "$dest/"
+cp "$src"/{ambience.wav,scene.json,wet.png,city{0,1,2}.bin,atlas{0,1,2}.jpg} "$dest/"
 {
  echo '#if os(visionOS)'
  sed 's/import AppKit/import UIKit/;s/NSColor/UIColor/g;s/srgbRed:/red:/' Packages/RealityKitContent/Sources/RallyCapture/Venue.swift

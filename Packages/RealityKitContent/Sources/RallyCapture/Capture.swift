@@ -49,13 +49,19 @@ final class Capture {
         }
     }
 
-    func save(_ path: URL) async throws -> Double {
-        let elapsed = try await render()
+    func pixels() -> Data {
         let w = texture.width, h = texture.height, stride = texture.width * 4
         var pixels = Data(count: stride * h)
         pixels.withUnsafeMutableBytes { bytes in
             texture.getBytes(bytes.baseAddress!, bytesPerRow: stride, from: MTLRegionMake2D(0, 0, w, h), mipmapLevel: 0)
         }
+        return pixels
+    }
+
+    func save(_ path: URL) async throws -> Double {
+        let elapsed = try await render()
+        let w = texture.width, h = texture.height, stride = texture.width * 4
+        let pixels = pixels()
         let layout = CGBitmapInfo.byteOrder32Little.union(CGBitmapInfo(rawValue: CGImageAlphaInfo.premultipliedFirst.rawValue))
         guard let color = CGColorSpace(name: CGColorSpace.sRGB),
               let source = CGDataProvider(data: pixels as CFData),
