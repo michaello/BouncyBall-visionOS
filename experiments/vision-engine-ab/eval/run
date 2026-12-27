@@ -1,0 +1,30 @@
+#!/bin/bash
+# From any directory: .../eval/run NAME. 0 = target passed, 1 = measured failures, 2 = invalid run.
+set -eu -o pipefail
+cd "$(dirname "$0")/../../.."
+ab=experiments/vision-engine-ab
+pkg=Packages/RealityKitContent
+tag=${1:?provide a fresh run name}
+[[ "$tag" =~ ^[a-zA-Z0-9][a-zA-Z0-9_-]*$ ]] || exit 2
+out="artifacts/engine-ab/eval/$tag"
+if [[ -e "$out" ]]; then echo "Refusing to mix results in $out" >&2; exit 2; fi
+mkdir -p "$out/unreal" "$out/assets"
+trap 'echo "Harness failed. Check $out/build.log" >&2; exit 2' ERR
+cp "$ab/eval/cases.json" "$out/"
+{
+    git rev-parse HEAD
+    git diff --stat
+    python3 -c 'import PIL; print(PIL.__version__)'
+    bash "$ab/fixture.sh" "$out"
+    python3 "$ab/unreal/check.py" test "$out"
+    AB_STREET=baked python3 "$ab/unreal/check.py" verify-import "$out"
+    PYTHONPATH="$ab/unreal" python3 -c 'from export_court import export; from pathlib import Path; import sys; export("AuthoredPaddle", Path(sys.argv[1]))' "$out/assets"
+    wc -c "$ab/street/"{city?.bin,atlas?.jpg} | tail -1 | awk '{print $1}' > "$out/shared.bytes"
+    cp "$ab/street/"{city0.bin,city1.bin,city2.bin} "$out/assets/"
+    shasum -a 256 "$ab/street/"{city?.bin,atlas?.jpg,puddles.png,street-probe.png} > "$out/inputs.sha256"
+    swift build --package-path "$pkg" --product RallyCapture -c release -j 6
+    "$pkg/.build/release/RallyCapture" "$out" "$ab/street" --eval
+    shasum -a 256 -c "$out/inputs.sha256"
+} > "$out/build.log" 2>&1
+trap - ERR
+exec python3 "$ab/eval/score.py" "$out"

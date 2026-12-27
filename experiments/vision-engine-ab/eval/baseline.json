@@ -1,0 +1,181 @@
+{
+  "inputs": "7ff134d1d5737da941db625c1a4bc954aee6e4f2889e09e7021c0fbd9af9c749",
+  "physics": "b3c59bb012c85e437e9a470e1adfdf076c80bb9cb84d049874a93d91e7888f21",
+  "scores": {
+    "in-flight visibility": [
+      8.069,
+      20
+    ],
+    "player at five seconds": [
+      0,
+      10
+    ],
+    "other camera witnesses": [
+      10.0,
+      10
+    ],
+    "stroke speed": [
+      0,
+      10
+    ],
+    "RealityKit handle clearance": [
+      0,
+      5
+    ],
+    "Unreal handle clearance": [
+      0,
+      5
+    ],
+    "cross-engine registration": [
+      0,
+      10
+    ],
+    "repair bench": [
+      1.521,
+      4
+    ],
+    "stall counter": [
+      4,
+      4
+    ],
+    "right shop from court": [
+      3.16,
+      4
+    ],
+    "wet curb from court": [
+      2.326,
+      4
+    ],
+    "wet curb from floor": [
+      2.706,
+      4
+    ],
+    "stall resolution": [
+      2.765,
+      5
+    ],
+    "repair resolution": [
+      2.652,
+      5
+    ]
+  },
+  "failures": [
+    "in-flight visibility",
+    "player at five seconds",
+    "stroke speed",
+    "RealityKit handle clearance",
+    "Unreal handle clearance",
+    "cross-engine registration",
+    "repair bench",
+    "right shop from court",
+    "wet curb from court",
+    "wet curb from floor",
+    "stall resolution",
+    "repair resolution"
+  ],
+  "frame_ms_p95": 13.412,
+  "visibility": {
+    "player": {
+      "clear": 195,
+      "total": 240
+    },
+    "leftLean": {
+      "clear": 100,
+      "total": 120
+    },
+    "rightLean": {
+      "clear": 103,
+      "total": 120
+    }
+  },
+  "witnessCoverage": {
+    "player-600": 0.0,
+    "player-3600": 1.0,
+    "player-6600": 1.0,
+    "low-600": 0.78,
+    "low-3600": 0.647,
+    "low-6600": 1.0,
+    "sideline-600": 0.705,
+    "sideline-3600": 1.0,
+    "sideline-6600": 1.0
+  },
+  "motion": {
+    "contacts": 34,
+    "peak_mps": 40.832,
+    "jumps": 34,
+    "worst_contact_mm": 19.92
+  },
+  "blades": {
+    "RealityKit": {
+      "bottom": -0.15999997,
+      "height": 0.27519995,
+      "width": 0.16,
+      "clips": 912
+    },
+    "Unreal": {
+      "width": 0.15,
+      "bottom": -0.17899999618530274,
+      "height": 0.25799999713897703,
+      "clips": 1075
+    }
+  },
+  "regions": {
+    "repair bench": {
+      "median": 17,
+      "spread": 36,
+      "dark": 0.7528,
+      "quality": 0.3803
+    },
+    "stall counter": {
+      "median": 65,
+      "spread": 94,
+      "dark": 0.0089,
+      "quality": 1
+    },
+    "right shop from court": {
+      "median": 25,
+      "spread": 78,
+      "dark": 0.447,
+      "quality": 0.79
+    },
+    "wet curb from court": {
+      "median": 29,
+      "spread": 25,
+      "dark": 0.1971,
+      "quality": 0.5814
+    },
+    "wet curb from floor": {
+      "median": 24,
+      "spread": 23,
+      "dark": 0.4562,
+      "quality": 0.6765
+    }
+  },
+  "texelsPerMetre": {
+    "stall": 39.81,
+    "repair": 38.2
+  },
+  "sharedBytes": 27787811,
+  "images": {
+    "player-600.png": "76fe016cf0ab5710c9fb96a73ac08d15c64da33deebfa09e43a4f80730be7ff8",
+    "player-3600.png": "5078dd26d7d0dc58a6acbc66413551a3b41bff356aca1c973a7322f7372f7e44",
+    "player-6600.png": "a01a63728d86c0749a4b665c31fac3a2381da26551814f81cd89d53b09a10048",
+    "sideline-600.png": "fbc8cd96d6276350aacde0bbc2df08b1ec0eeff7da330f921c27f695eb969027",
+    "sideline-3600.png": "906e7964af60423dbd00c7ae6d0ddd41bdeb9ccb8aafc5e277a529451f54a11e",
+    "sideline-6600.png": "6dba4a7860c5f80eb654c7711a0f81f7a88be2a1d7bc6d3870864f3788575212",
+    "low-600.png": "df402b9321467f2796416eecd58a9db06202310d75514e3a094ac1085ae9ab99",
+    "low-3600.png": "b961430aca1fec8665cb53c0d44d021f2cc76ae38f0e7293a598fe5a6eb157e5",
+    "low-6600.png": "e3587a06e39f9e380593bcd9160bb8a0470db515a89752545ac107480f912233",
+    "repair-600.png": "fcd7f9436fe9d2a175ffd31469b0339010dfc1d44dc1f97b8a846a76f308ff34",
+    "repair-3600.png": "ff22a14effad98177dfc012c4689c8e96cfac9d58db474be7bb95198cee412b5",
+    "repair-6600.png": "b12cd4f6faff74da8f3a7cce51d2a435207521b6d1e2a4d3995aa2b60083ee97",
+    "stall-600.png": "31957aead49aa6230298d4574c174ac7ce7d22472c1d42161421cbbd4496c467",
+    "stall-3600.png": "216e8703ac2bfdec3cfe331400f0ea01d9bc15b596d024eacc751163910489c8",
+    "stall-6600.png": "7747e7a21a62f6b1cf8f0f01773f7cb858028785b38775940162d832db30d35e",
+    "corner-600.png": "6dbec116ef882a723065bd1d7abf26db570e0cf29e59926828834701ba0afe74",
+    "corner-3600.png": "f495a4bc7be9f7d17715e9966ebdac98084f1e8c89ad1e379eac6e7582fde424",
+    "corner-6600.png": "3843090f3113c59409754c92e3dec773b5821093d47e82ecdfefe000b912e5d8"
+  },
+  "score": 37.2,
+  "pass": false
+}

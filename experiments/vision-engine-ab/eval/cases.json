@@ -1,0 +1,29 @@
+{
+  "target": 95,
+  "physicsSHA256": "b3c59bb012c85e437e9a470e1adfdf076c80bb9cb84d049874a93d91e7888f21",
+  "Hz": 120,
+  "ticks": 7200,
+  "witnesses": [600,3600,6600],
+  "contrast": 32,
+  "ballCoverage": 0.55,
+  "maxSpeed": 8.0,
+  "minTexelsPerMetre": 72,
+  "maxSharedMiB": 39,
+  "cameras": [
+    {"id":"player", "eye":[-2.7,1.59,0],"target":[2,1.18,0],"fov":58,"offset":0,"stride":30},
+    {"id":"leftLean","eye":[-2.5,1.48,-0.26],"target":[2,1.18,0],"fov":58,"offset":11,"stride":60},
+    {"id":"rightLean","eye":[-2.85,1.71,0.28],"target":[2,1.18,0],"fov":58,"offset":37,"stride":60},
+    {"id":"sideline","eye":[-1.85,1.65,3.25],"target":[0.65,1.55,-0.8],"fov":57,"offset":0,"stride":0},
+    {"id":"low","eye":[-3.55,0.25,-1.44],"target":[1.4,1.22,0.28],"fov":61,"offset":0,"stride":0},
+    {"id":"repair","eye":[1.92,1.52,1.67],"target":[4.12,1.46,4.25],"fov":55,"offset":0,"stride":0},
+    {"id":"stall","eye":[1.45,1.49,-1.51],"target":[4.05,1.61,-4.38],"fov":52,"offset":0,"stride":0},
+    {"id":"corner","eye":[-2.55,1.63,-2.1],"target":[0.73,1.55,-0.3],"fov":58,"offset":0,"stride":0}
+  ],
+  "regions": [
+    {"name":"repair bench", "camera":"repair","box":[920,365,1540,772],"median":[30,80],"spread":53,"dark":0.35},
+    {"name":"stall counter","camera":"stall","box":[920,365,1540,772],"median":[35,106],"spread":54,"dark":0.30},
+    {"name":"right shop from court","camera":"player","box":[1450,258,1812,533],"median":[31,85],"spread":48,"dark":0.30},
+    {"name":"wet curb from court","camera":"player","box":[1500,849,1712,1002],"median":[23,90],"spread":43,"dark":0.40},
+    {"name":"wet curb from floor","camera":"low","box":[1500,849,1712,1002],"median":[22,90],"spread":34,"dark":0.45}
+  ]
+}

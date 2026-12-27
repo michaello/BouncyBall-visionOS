@@ -20,7 +20,8 @@ enum Invalid: Error { case input, fallback, edit }
         let probe = args.count == 4 && args[3] == "--probe"
         let cinema = args.count == 4 && args[3] == "--cinema"
         let film = cinema || (args.count == 4 && args[3] == "--film")
-        let preview = probe || film || showcase || (args.count == 4 && args[3] == "--preview")
+        let evaluating = args.count == 4 && args[3] == "--eval"
+        let preview = evaluating || probe || film || showcase || (args.count == 4 && args[3] == "--preview")
         guard args.count == 3 || preview else { throw Invalid.input }
         let run = URL(fileURLWithPath: args[1], isDirectory: true)
         let path = URL(fileURLWithPath: args[2], isDirectory: true)
@@ -83,6 +84,10 @@ enum Invalid: Error { case input, fallback, edit }
             if phase == "D" {
                 // Restrict real-time light count while keeping all emissive geometry.
                 for e in street!.lamps.dropFirst(2) { e.isEnabled = false }
+            }
+            if evaluating, let street {
+                try await Evaluation.run(run,target,game,street,frames)
+                return
             }
             if film, let street {
                 try await record(target, game, street, frames, path, run, cinema)

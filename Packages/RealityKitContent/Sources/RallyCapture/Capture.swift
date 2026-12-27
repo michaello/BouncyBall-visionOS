@@ -50,6 +50,22 @@ final class Capture {
         }
     }
 
+    static let side = 80
+    func patch(x: Int, y: Int) -> [UInt8] {
+        let w = Self.side
+        var bytes = [UInt8](repeating: 0, count: w*w*4)
+        let left = x-w/2, top = y-w/2
+        let u = max(0,left), v = max(0,top)
+        let rw = min(texture.width,left+w)-u, rh = min(texture.height,top+w)-v
+        if rw > 0 && rh > 0 {
+            bytes.withUnsafeMutableBytes { dst in
+                let start = dst.baseAddress!.advanced(by: ((v-top)*w + u-left)*4)
+                texture.getBytes(start,bytesPerRow:w*4,from:MTLRegionMake2D(u,v,rw,rh),mipmapLevel:0)
+            }
+        }
+        return bytes
+    }
+
     func pixels() -> Data {
         let w = texture.width, h = texture.height, stride = texture.width * 4
         var pixels = Data(count: stride * h)
