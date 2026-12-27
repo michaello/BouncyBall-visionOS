@@ -11,6 +11,8 @@ using namespace std;
 using V=float __attribute__((ext_vector_type(3)));
 using Pixel=unsigned char[3];
 constexpr int N=4096;
+Pixel scans[4][2048][2048];
+unsigned char film[2048][N];
 Pixel walls[N][N],ads[N][N],asphalt[2048][N];
 V all(float s){return V{s,s,s};}
 float dot(V a,V b){auto c=a*b;return c.x+c.y+c.z;}
@@ -88,11 +90,14 @@ void set(Pixel& out,V c){
     for(int k=0;k<3;k++)out[k]=static_cast<unsigned char>(255*sat(c[k])+.5f);
 }
 V read(Pixel& in){return V{float(in[0]),float(in[1]),float(in[2])}/255.f;}
+V texel(int layer,float u,float v){
+    return read(scans[layer][int(fract(v)*2048)&2047][int(fract(u)*2048)&2047]);
+}
 V tonemap(V c){
     c=high(c,all(0.f));
     return __builtin_elementwise_sqrt(c/(c+all(.74f)));
 }
-V shade(const Quad& f,V p,float u,float v,const vector<int>& nearest,int sx,int sy){
+V shade(const Quad& f,V p,float v,const vector<int>& nearest,int sx,int sy){
     V n=f.normal;
     float x=p.x+p.z,y=abs(n.y)>.8f?p.x-p.z:p.y;
     float coarse=field(1.22f*x,y*.73f),mottle=field(x*9.1f,y*8.55f);
@@ -102,7 +107,11 @@ V shade(const Quad& f,V p,float u,float v,const vector<int>& nearest,int sx,int 
     float wear=.94f+.19f*coarse+.19f*mottle+.135f*grain;
     V albedo=f.color;
     if(f.mat==0||f.mat==4){
-        wear*=1.f-.46f*stain;
+        // Match the scale of the scanned plaster and keep its grain continuous at corners.
+        V lime=texel(3,(p.x+p.z)/1.85f,(p.y+(n.y>.8f?p.z:0.f))/1.85f);
+        float fleck=dot(lime,V{.25f,.59f,.16f});
+        albedo*=low(lime*1.46f,all(1.46f));
+        wear*=(.42f+.9f*fleck)*(1.f-.58f*stain);
         wear*=.72f+.28f*sat(p.y*2.f+coarse);
         if(f.mat==4){
             float t=abs(n.y)>.8f?2.5f:6.5f;
@@ -119,7 +128,7 @@ V shade(const Quad& f,V p,float u,float v,const vector<int>& nearest,int sx,int 
         float blind=1-.55f*sat((v-.14f)*28)*sat(.5f+3*noise(5*x,1));
         wear*=blind*(.73f+.32f*v+.18f*noise(x*7,y));
     }
-    V sky{.018f,.055f,.094f};
+    V sky{.009f,.034f,.047f};
     V indirect=sky*(.77f+.4f*n.y+min(.65f,p.y*.045f));
     if(p.y<4.2f && abs(p.z)>3.f)indirect*=.66f;
     V illuminance=indirect,shine{};
@@ -142,7 +151,7 @@ V shade(const Quad& f,V p,float u,float v,const vector<int>& nearest,int sx,int 
         to/=sqrtf(max(dist,.00001f));
         float ndl=dot(n,to);
         if(ndl<=0)continue;
-        float strength=l.power/(.63f+dist);
+        float strength=l.power/(.31f+dist*1.22f);
         if(strength<.034f)continue;
         float d=sqrtf(dist)-.14f;int hit=-1;
         if(strength>.24f && f.glow<.04f && cast<true>(0,{p+n*.005f,1.f/(to+all(.000001f))},d,hit))strength*=.16f;
@@ -152,7 +161,17 @@ V shade(const Quad& f,V p,float u,float v,const vector<int>& nearest,int sx,int 
         float spec=sq(sq(sq(halfway)));
         shine+=energy*spec*spec*spec;
     }
-    float polished=f.mat==3?.24f:f.mat==1?.119f:.014f;
+    float polished=f.mat==3?.38f:f.mat==1?.21f:.009f;
+    const bool cab=p.x>6.4f && p.x<11.5f && p.z<-1.f && p.z>-3.f && p.y<2.f;
+    if(cab || f.mat==3){
+        // Fresnel sky edge on plate glass, bright, narrow bands on curved clearcoat.
+        V ray=2.f*dot(eye,n)*n-eye;
+        float strip=expf(-28*sq(ray.y-.36f-.2f*ray.x));
+        float fresnel=.035f+.965f*sq(sq(1-sat(dot(eye,n))));
+        V tint=ray.z<0 ? V{1.f,.17f,.035f} : V{.028f,.71f,.67f};
+        shine+=tint*((strip*.63f+.15f)*(.15f+fresnel));
+        if(cab && f.mat==5)polished=.38f;
+    }
     V lin=albedo*((illuminance*occ*occ)+f.glow)*wear+shine*polished*occ*(1+.68f*mottle);
     if(f.mat==1)lin+=V{.005f,.009f,.013f}*sat(.5f+dot(n,eye))*.63f;
     // Deep wet blacks with colored light in the mids. No uniform ambient wash.
@@ -175,8 +194,13 @@ V shade(const Quad& f,V p,float u,float v,const vector<int>& nearest,int sx,int 
     }
     float distance=sqrtf(dot(p,p));
     float mist=1.f-expf(-max(0.f,distance-5.f)*.031f);
-    V vapor{.08f,.231f,.35f};
-    vapor+=V{.07f,.017f,.025f}*sat(.5f+sin(p.z*.157f+p.x*.09f));
+    V vapor{.045f,.192f,.207f};
+    vapor+=V{.44f,.14f,.025f}*expf(-.09f*sq(p.z+3.5f)-.25f*sq(p.y-2.8f))*sat((p.x-10)*.26f);
+    mist=sat(mist*1.25f);
+    if(!cab && p.y<3.8f && abs(p.z)>2.9f && f.glow<.1f){
+        float lantern=expf(-.48f*sq(p.x-3.55f)-.61f*sq(p.y-1.78f))*sat(-p.z-2.9f);
+        col=col*(.78f+.26f*lantern)+V{.29f,.093f,.012f}*lantern;
+    }
     col=col*(1-mist)+vapor*mist;
     if(p.y>3)col+=V{.025f,.068f,.09f}*sat((p.y-3)*.36f);
     return col;
@@ -191,7 +215,7 @@ void paint(int id){
     for(int j=0;j<r.h;j++)for(int i=0;i<r.w;i++){
         float u=(i+.5f)/r.w,v=(j+.5f)/r.h;
         V p=f.p+(u-.5f)*f.u+(v-.5f)*f.v;
-        set(walls[r.y+j][r.x+i],shade(f,p,u,v,nearby,r.x+i,r.y+j));
+        set(walls[r.y+j][r.x+i],shade(f,p,v,nearby,r.x+i,r.y+j));
     }
     for(int j=-2;j<r.h+2;j++)for(int i=-2;i<r.w+2;i++){
         if(j>=0&&i>=0&&i<r.w&&j<r.h)continue;
@@ -220,11 +244,15 @@ V road(int i,int j){
     float x=edges[seg]+(edges[seg+1]-edges[seg])*(i+.5f-bounds[seg])/(bounds[seg+1]-bounds[seg]);
     float z=(j+.5f)*9/2048-4.5f;
     float fine=hsh(i,j),a=field(x*1.4f,z*1.47f),b=field(x*15,z*9);
+    // Three-metre scan. Distort the repeats gently while following the flow of water.
+    float u=x/3.f+.06f*noise(x*.51f,z*.62f),v=z/3.f+.09f*noise(z*.6f,x*.74f);
+    V base=texel(0,u,v),normal=texel(1,u,v)*2.f-all(1);
+    float grit=texel(2,u,v).x;
     float patch=sat(.42f+a*2.41f+b*.52f+fine*.16f);
     float oil=field(x*3.6f,z*2.9f)+.38f*b+.15f*fine;
-    float gloss=sat(.48f+oil*2.2f);
-    float rough=(.011f+.12f*(1-gloss));
-    float jitter=(.033f*noise(x*410,z*14)+.013f*field(47*x,32*z));
+    float gloss=sat(.69f+oil*2.5f+(.56f-grit)*.98f);
+    float rough=(.025f+.109f*(1-gloss));
+    float jitter=.031f*noise(x*227,z*14)+.012f*field(47*x,32*z)+normal.x*.064f*(1.1f-gloss);
     V p{x,.022f,z};
     V view=norm(p-V{-2.7f,-1.59f,0});
     V ref{};
@@ -236,21 +264,28 @@ V road(int i,int j){
         dir.y=max(.022f,dir.y);
         ref+=mirror(p,dir)/3.f;
     }
-    float fleck=field(76*x,89*z)+fine;
+    float fleck=.44f*field(76*x,89*z)+.4f*fine+(base.x-.39f)*1.86f+normal.y*.76f;
     float wet=.34f+.38f*gloss+.17f*patch;
-    V c=V{.088f,.13f,.15f}*(.86f+.5f*b+.35f*fleck+.27f*a);
-    c+=ref*ref*1.21f*wet*(.83f+.66f*sat(1-view.y))*(.84f+fleck*.33f);
+    V c=base*V{.153f,.243f,.267f}*(.94f+.28f*b+.35f*fleck+.18f*a);
+    c+=ref*ref*.66f*wet*(.83f+.66f*sat(1-view.y))*(.84f+fleck*.33f);
     for(auto& l:L){
         if(abs(l.p.x-x)>6)continue;
         float dist=sq((l.p.x-x)*.52f)+sq(l.p.z-z);
-        c+=l.c*(.0088f*l.power/(1.27f+dist))*(.83f+.27f*fleck);
+        c+=l.c*(.0063f*l.power/(1.27f+dist))*(.83f+.27f*fleck);
     }
     // Uneven, longitudinal neon streaks along the two gutters.
     float streak=field(x*9,z*57)*.51f+field(x*1.3f,z*17)*.38f;
     float off=abs(z)-1.82f+streak*.45f+.15f*sin(1.5f*x);
     float alpha=expf(-off*off*3.f)*sat(.32f+streak+fleck*.24f+gloss*.5f);
-    V side=z>0? V{.015f,.52f,.71f}:V{.83f,.029f,.13f};
-    c+=side*alpha*(.49f+.28f*cos(x*1.65f+z*1.1f));
+    V side=z>0? V{.008f,.47f,.42f}:V{.85f,.103f,.024f};
+    c+=side*alpha*(.50f+.33f*cos(x*1.65f+z*1.1f));
+    float amber=expf(-2.3f*sq(z+2.22f+streak*.56f)-.098f*sq(x-2.5f));
+    c+=V{.58f,.241f,.038f}*amber*sat(.42f+gloss*.4f+fleck+streak);
+    // Short slicks at the edges of the rally lane reveal reflected 3D signs in stereo.
+    float wetness=sat((oil+.18f+a*.55f)*2.9f)*sat((3.1f-abs(z))*4)*sat((12.f-abs(x))*.5f);
+    wetness*=sat((abs(z)-.3f)*2.f+sat(abs(x)-1.4f));
+    float wave=sin(x*417+field(x*50,z*17)*7)*.14f;
+    film[j][i]=static_cast<unsigned char>(255*sat(1-wetness*sat(.28f+wave+fleck*.41f+gloss*.16f)));
     c*=.91f;
     // Fine cracks, bitumen patches, worn double yellow lines.
     float seam=abs(noise(.68f*x,.85f*z)+.074f*b+.022f*fleck);
@@ -273,11 +308,11 @@ V road(int i,int j){
     for(V cone:{V{12.8f,0,2.41f},V{14.11f,0,2.59f},V{16.42f,0,2.64f}})
         c*=1-.86f*expf(-10*(sq(x-cone.x)+sq(z-cone.z)));
     float shade=sat((1.7f-abs(x))/.67f)*sat((1.04f-abs(z))/.5f);
-    c*=1-.68f*shade;
-    for(float xx:{-1.19f,-.41f,.41f,1.19f})for(float zz:{-.625f,.625f})
+    c*=1-.78f*shade;
+    for(float xx:{-1.12f,-.26f,.26f,1.12f})for(float zz:{-.589f,.589f})
         c*=1-.8f*expf(-80*(sq(x-xx)+sq(z-zz)));
     float haze=sat((abs(x)-6)*.025f);
-    return c*(1-haze)+V{.09f,.21f,.31f}*haze;
+    return c*(1-haze)+V{.047f,.165f,.18f}*haze;
 }
 template<class Function>void parallel(int count,Function fn){
     atomic<int> next{0};vector<thread> threads;
@@ -305,11 +340,13 @@ int main(){
     }
     for(auto& l:L){in>>l.p>>l.c>>l.power;l.c/=255;l.c*=l.c;}
     if(!in || !ifstream("panels.rgb",ios::binary).read((char*)ads,sizeof ads))return 2;
+    if(!ifstream("scans.rgb",ios::binary).read((char*)scans,sizeof scans))return 3;
     build(0,int(B.size()));
     parallel(nq,paint);
     cerr<<"baked "<<nq<<" surfaces"<<endl;
     ofstream("bake0.rgb",ios::binary).write((char*)walls,sizeof walls);
     parallel(2048,[](int y){for(int x=0;x<N;x++)set(asphalt[y][x],road(x,y));});
     ofstream("bake2.rgb",ios::binary).write((char*)asphalt,sizeof asphalt);
+    ofstream("film.mask",ios::binary).write((char*)film,sizeof film);
     cerr<<"baked asphalt"<<endl;
 }

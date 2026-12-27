@@ -1,13 +1,15 @@
 """Build the shared three-dimensional evening market, in floor-relative meters."""
 from pathlib import Path
-import math,struct,random,subprocess,sys,os
+import math,struct,random,subprocess,sys
+from neon import vertical, fascia
+import festive, repair, stall
 from PIL import Image,ImageDraw,ImageFont,ImageFilter,ImageChops,ImageOps
 from math import pi,sin,cos
 here=Path(__file__).resolve().parent
 work=Path(sys.argv[1]).resolve()
 work.mkdir(exist_ok=True,parents=True)
 rng=random.Random(8107)
-boxes=[];rods=[];panels=[];lamps=[];curved=[]
+boxes=[];rods=[];panels=[];lamps=[]
 def vadd(a,b):return tuple(x+y for x,y in zip(a,b))
 def mul(a,n):return tuple(x*n for x in a)
 def cross(a,b):return tuple(a[i-2]*b[i-1]-a[i-1]*b[i-2] for i in range(3))
@@ -20,6 +22,17 @@ def rod(name,a,b,radius,color,glow=0,mat='metal'):
     rods.append((name,a,b,radius,color,glow,mat))
 def light(x,y,z,color,power):
     lamps.append(((x,y,z),rgb(color),power))
+patches=[]
+vertices={}
+def quad(a,b,c,d,color,glow=0,mat='metal'):
+    # Keep the actual corner positions at export. The light baker works in the
+    # tangent plane fitted to the four samples at the center of each patch.
+    center=mul(vadd(vadd(a,b),vadd(c,d)),.25)
+    u=mul(vadd(vadd(d,c),mul(vadd(a,b),-1)),.5)
+    v=mul(vadd(vadd(b,c),mul(vadd(a,d),-1)),.5)
+    if mag(cross(u,v))<1e-10:return
+    patches.append(((center,u,v,color,glow,mat),(a,d,c,b)))
+
 def panel(c,w,h,direction,art):
     u=(0,0,-direction[0]*w) if direction[0] else (direction[2]*w,0,0)
     panels.append((c,u,(0,-h,0),art))
@@ -44,39 +57,6 @@ def glow(mask,col,base):
         blur=mask.filter(ImageFilter.GaussianBlur(size)) if size else mask
         base=ImageChops.add(base,ImageOps.colorize(blur.point(lambda p:p*gain),(0,0,0),rgb(col)))
     return ImageChops.add(base,ImageOps.colorize(mask,(0,0,0),tuple(min(255,x//2+65) for x in rgb(col))))
-def vertical(word,label,col,border,kind):
-    W=240;H=96+204*len(word)
-    im=Image.new('RGB',(W,H),'#0a141e')
-    d=ImageDraw.Draw(im)
-    for i in range(16,H,18): d.line((12,i,W-12,i),fill='#151a20',width=2)
-    if kind%4==2:
-        d.rectangle((4,5,W-6,H-5),fill='#fcebc6')
-        d.rectangle((12,12,W-12,H-12),outline='#c4231c',width=5)
-        for i,ch in enumerate(word): letters(im,ch,(36,32+204*i,168,169),'b81122',song)
-        letters(im,label,(28,H-62,W-56,31),'172c37',black)
-        return im
-    a=Image.new('L',im.size); d=ImageDraw.Draw(a)
-    d.rounded_rectangle((9,10,W-10,H-11),radius=17,outline=245,width=4)
-    if kind%2: d.rounded_rectangle((17,18,W-18,H-19),radius=12,outline=242,width=2)
-    im=glow(a,border,im)
-    a=Image.new('RGB',im.size)
-    for i,ch in enumerate(word): letters(a,ch,(32,30+204*i,176,175),'ffffff',song if kind%2 else tc,1)
-    letters(a,label,(26,H-64,W-52,32),'ffffff',en)
-    mask=a.getchannel(0)
-    if kind%3==0:mask=ImageChops.subtract(mask,mask.filter(ImageFilter.MinFilter(9)))
-    return glow(mask,col,im)
-def fascia(word,english,col,dark,j):
-    im=Image.new('RGB',(768,180),'#'+dark)
-    d=ImageDraw.Draw(im)
-    for u in range(8,762,4):d.line((u,8,u,172),fill='#'+dark,width=1)
-    for y in (6,174):d.line((0,y,768,y),fill='#'+col,width=4)
-    d.ellipse((33,31,151,149),outline='#'+col,width=5)
-    d.ellipse((40,38,144,142),outline='#'+col,width=2)
-    letters(im,word[0],(57,55,70,68),col,song)
-    for k,ch in enumerate(word):letters(im,ch,(180+k*551/len(word),22,465/len(word),94),col,song if j%3 else tc)
-    letters(im,english,(185,133,336,24),col,black)
-    letters(im,'238'+str(j%10)+' '+str(4621+j*107),(575,133,133,24),col,en)
-    return im
 def menu(j):
     im=Image.new('RGB',(224,324),'#e1d6b9')
     d=ImageDraw.Draw(im)
@@ -177,22 +157,6 @@ def pharmacy():
     im=glow(a,'00ec95',im)
     letters(im,'藥',(86,91,108,105),'f7ffd2',song)
     return im
-def lantern(x,y,z,sz):
-    # Short frusta describe the ribs and rounded paper profile.
-    for i in range(12):
-        t1=-1.23+i*.205
-        t2=t1+.205
-        for k in range(12):
-            a=(k+.5)*pi/6
-            r=sz*.245*(cos(t1)+cos(t2))
-            c=(x+r*cos(a),y+sz*.68*sin(t1+.1025),z+r*sin(a))
-            u=(-r*sin(a)*.56,0,r*cos(a)*.56)
-            delta=sz*.49*(cos(t1)-cos(t2))
-            v=(delta*cos(a),sz*.68*(sin(t1)-sin(t2)),delta*sin(a))
-            curved.append((c,u,v,'ff3510' if i%2 else 'ff4614',2.7*cos(t1+.1025)**2*(.8+.2*sin(a*3)),'cloth'))
-    for k in [-1,1]:box('ring',x,y+k*.65*sz,z,sz*.37,sz*.115,sz*.37,'18191e',0,'metal')
-    rod('cord',(x,y+.7*sz,z),(x,3.02,z),.005,'151219')
-    rod('tassel',(x,y-.68*sz,z),(x,y-1.12*sz,z),.018,'d02719')
 def wire(a,b,sag,r=.012):
     q=a
     for k in range(1,19):
@@ -241,8 +205,12 @@ def storefront(x,s,j):
     put('strip',0,3.49,.657,3.68,.024,.025,fg,1.8)
     put('shadewell',0,2.62,.55,3.74,.07,1.55,'453d3c')
     put('tube',0,2.564,.84,3.31,.03,.061,'ffe6b2' if j%2==0 else '9bdadd',2.7)
-    closed=j in (0,3,8,10,13,16)
-    if closed:
+    closed=j in (0,3,10,13,16)
+    if j==6:
+        stall.build(box,rod,light,panel,quad,x,s)
+    elif j==8:
+        repair.build(box,rod,light,panel,quad,x,s)
+    elif closed:
         put('shutter',0,1.32,.15,3.54,2.6,.17,'485152',0,'metal')
         for k in range(26):
             put('louvre',0,.21+k*.091,.26,3.53,.02,.04,'778281')
@@ -250,18 +218,6 @@ def storefront(x,s,j):
             put('channel',side*1.71,1.3,.267,.07,2.41,.055,'373433')
         if j!=0:
             placard(-1.15+.63*(j%4),1.36,.29,.52,.752,notice(j))
-        if j==8:
-            # A hand-painted logo follows the folds of the rolling steel door.
-            ink=Image.new('RGB',(736,324),'#382d36')
-            letters(ink,'光明',(196,64,344,143),'8e6864',song,3)
-            letters(ink,'RADIO   TV   AUDIO',(156,235,426,37),'718791',en)
-            d=ImageDraw.Draw(ink)
-            d.ellipse((43,83,151,191),outline='#98584c',width=8)
-            d.polygon([(115,57),(71,143),(104,133),(79,217),(131,116),(94,125)],fill='#c2926a')
-            for r in range(10):
-                d.rectangle((0,r*32,735,r*32+5),fill='#1f1e29')
-                d.line((0,r*32+6,735,r*32+6),fill='#614952',width=2)
-            placard(.41,1.39,.287,2.34,1.02,ink)
     else:
         c='ffb16a' if j%2==0 or j==7 else '9ef3f1'
         put('back',0,1.42,-2.51,3.67,2.84,.18,'beab8a',0,'tile')
@@ -314,33 +270,35 @@ def storefront(x,s,j):
             for a in [-1.63,-1.15]:
                 strip((a,2.6,.71),(a,1.89,.71),'423c35',.006)
             placard(-1.39,1.66,.71,.49,.65,menu(j))
-        if j in (7,9,1,8,11):
+        if j in (7,9,1,11):
             # Venues with shop windows, roller doors and a display stand.
             for k in range(4):
                 put('dark-glass',-1.28+.836*k,1.49,.41,.804,2.18,.018,'19383b',.012,'glass')
-                for m in range(13 if j!=8 else 6):
+                for m in range(13):
                     put('blinds',-1.28+.836*k,2.51-m*.082,.433,.797,.024,.021,'958b76')
                 put('profile',-1.7+.836*k,1.38,.47,.052,2.35,.072,'343e42')
             placard(-.81,1.23,.48,1.47,.46,fascia(word,label,fg,bg,j))
             placard(.79,1.35,.48,.405,.585,notice(j))
-        if j==6:
-            for k in range(31):
-                put('grill',-1.69+k*.048,1.58,.39,.012,1.99,.02,'653923')
 
     for k in [-1,1]:
         strip((1.77*k,2.67,.33),(1.77*k,2.25,1.17),'848078')
-    if j%3!=0:
-        for n in range(19):
-            a=-1.8+.2*n
-            color=('7e2318' if j%2==0 else '0f544f') if n%2 else 'd7b787'
-            strip((a,2.69,.32),(a,2.4,1.27),color,.104)
-            put('fringe',a,2.32,1.26,.203,.2,.024,color,0,'cloth')
-    if j in (2,4,5,7,12,14,17):
-        for n,a in enumerate((-.95,.73) if j%2 else (-1.35,-.88,.91,1.37)):
-            lantern(x+a,2.01+.09*sin(n+j),z-s*1.24,.24+.036*(n%2))
+    if j in (1,4,6,7,8,12,14,17):
+        for n in range(28):
+            a=-1.82+.135*n
+            fabric=['681818','204349','674f36','242e33'][j%4]
+            col='a5956c' if j in (4,14) and n%2==0 else fabric
+            ht=2.35+.025*sin(n*1.4)+.05*cos(j)-.12*sin(pi*n/28)
+            t=1.07+.13*cos(j)
+            def edge(b,h,q): return x+a+b,h,z-s*q
+            quad(edge(0,2.68,.32),edge(.136,2.68,.32),edge(.136,ht,t),edge(0,ht,t),col,.02,'cloth')
+            put('fringe',a+.067,ht-.072,t,.138,.15,.014,col,.015,'cloth')
+            put('hem',a+.067,ht-.139,t+.006,.138,.014,.021,'907353',0,'cloth')
+    if j in (2,4,6,12,17):
+        for n,a in enumerate((-1.36,1.28) if j!=4 else (-1.38,-.87,1.31)):
+            festive.lantern(box,rod,light,quad,x+a,1.94+.11*sin(n+j),z-s*1.24,.208+.029*(n%2))
         light(x-1,1.8,z-s*1.28,'ff3215',1.2)
     # Stackable market baskets with contrasting perforated rims.
-    for k in range(1+j%3):
+    for k in range((1+j%3) if j in (2,4,7,8,14,17) else 0):
         a=1.45
         h=.29+.292*k
         paint=['c44026','327068','b88d38','29414a'][(j+k)%4]
@@ -368,12 +326,13 @@ def assemble():
     import tenements
     tenements.build(box,rod)
     import cab
-    cab.build(box,rod,light,panel)
+    cab.build(box,rod,light,panel,quad)
     evening_bus()
+    festive.gutter(box,rod,quad)
     for s in (-1,1):
         # Saturated soft shop spill across the adjacent building fronts.
         for a in range(-16,18,4):
-            light(a+1.5,2.1,2.01*s,'ff144a' if (a//4+s)%3 else '05a7ff',1.2)
+            light(a+1.5,2.1,2.01*s,'ee3814' if s<0 else '03959a',.7)
     # Reflected street light under the damp decks of the elevated crossing.
     for a in (-1,1):
         box('viaduct',a*20,6.15,0,3.5,.37,26,'434b48')
@@ -416,10 +375,10 @@ def assemble():
                 box('gutter',a,.003,s*3.01,.5,.016,.19,'11161c')
                 for b in range(10):box('grate',a-.219+.048*b,.015,s*3.01,.021,.013,.17,'6b6661',0,'metal')
     # Crossing cables and uneven brackets at several heights break up the block silhouette.
-    for i,x in enumerate([-14,-8,1.6,6,11,16,20]):
+    for i,x in enumerate([-14,-8,1.6,6.4,11,16,20]):
         for j in range(3):
             y=6.6+(i%3)*.9+j*.118
-            wire((x,y,-4.32),(x+.41*i,y+.54,4.2),.76+.19*j,.014 if j else .026)
+            wire((x,y,-4.32),(x+.41*i,y+.54,4.2),.66+.16*j,.014 if j else .026)
         if i in (1,3,5):
             wire((x,5.21,-4),(x+.2,5.2,4),.68,.01)
             a=x+.1
@@ -429,17 +388,18 @@ def assemble():
     # Projecting signboards at irregular heights and distances. Paint both sides.
     for i,(x,s,y,h,w,k) in enumerate([
         (-13,1,4.5,2.35,1,0),(-11,-1,4.8,3.76,1.21,9),(-7.7,1,4.5,3.1,1.12,2),(-6,-1,4.4,2.45,1.62,11),
-        (-2.9,1,5.8,3.6,1.1,4),(-.41,-1,4.9,3.85,1.12,15),(1.16,1,5.01,4.02,1.04,7),
-        (2.7,-1,4.12,3.25,1.08,6),(4.55,1,4.47,3.86,1.07,11),(6.25,-1,5.87,5.15,1.3,12),
-        (8,1,6.81,4.94,1.37,2),(9.64,-1,4.55,3.37,.86,8),(11.27,1,3.92,2.54,.86,5),
+        (-2.9,1,5.8,3.6,1.1,4),(-.5,-1,5.11,3.63,.86,15),(1.33,1,5.63,3.54,1.01,7),
+        (4.94,-1,3.52,2.70,.94,6),(4.19,1,3.47,2.74,.84,11),(7.53,-1,6.58,4.15,1.44,12),
+        (8,1,6.81,4.94,1.37,2),(11.5,-1,3.99,2.89,.82,8),(11.27,1,4.5,2.4,.86,5),
         (13.35,-1,6.24,5.22,1.42,4),(15.4,1,6,4.99,.95,15),(17.61,-1,4.48,3.35,1.18,1)]):
         word,label,fg,bg,col=shops[k]
-        if i==7:col='ff1639'
-        if i==8:col='0ab7e1'
+        if i==7:col='ff2e0b'
+        if i==8:col='08d6bd'
         art=vertical(word,label,col,fg if i%2==0 else col,i)
         # Restrict contrast gradually behind the opponent.
-        if abs(x)>9:
-            art=Image.blend(art,Image.new('RGB',art.size,'#133449'),.18)
+        if i not in (7,8):
+            fog=min(.68,.15+.026*abs(x))
+            art=Image.blend(art,Image.new('RGB',art.size,'#0b2b36'),fog)
         z=s*(2.42+.22*sin(x))
         box('blade',x,y,z,.182,h,w,'261e22',0,'painted')
         for q in [-1,1]:
@@ -449,8 +409,8 @@ def assemble():
             yy=y+h*q*.37
             rod('beam',(x,yy,s*4.4),(x,yy,z),.043,'282528')
             rod('guy',(x,yy,z),(x-.6,yy+.61,s*4.3),.021,'4e4f4b')
-        light(x-.45,y,z,col,10.5)
-        light(x+.57,y-.54,z,col,6.1)
+        light(x-.45,y,z,col,16.2 if i in (7,8) else 5.1)
+        light(x+.57,y-.54,z,col,8.7 if i in (7,8) else 2.4)
     for x,s,y in [(6.37,1,3.08),(-3,-1,3.32),(15,-1,4.02)]:
         z=2.89*s
         box('med',x,y,z,.18,.84,.83,'182220')
@@ -518,7 +478,9 @@ def geometry():
                 v=[0]*3;v[d]=-side*size[d]
                 face(p,u,v,color,g,m)
         occluders.append((*c,*size,start))
-    for q in curved:face(*q)
+    for patch,corners in patches:
+        vertices[len(geo)]=corners
+        face(*patch)
     for name,a,b,r,color,g,m in rods:
         v=vadd(b,mul(a,-1))
         if mag(v)<1e-5:continue
@@ -541,8 +503,8 @@ def pack(sizes,dim,pad):
 def export(i,items,dim,dh=None):
     verts=bytearray();tri=bytearray()
     for k,(c,u,v,(x,y,w,h)) in enumerate(items):
-        for a,b in [(0,0),(1,0),(1,1),(0,1)]:
-            p=vadd(vadd(c,mul(u,a-.5)),mul(v,b-.5))
+        for corner,(a,b) in enumerate([(0,0),(1,0),(1,1),(0,1)]):
+            p=vertices[k][corner] if i==0 and k in vertices else vadd(vadd(c,mul(u,a-.5)),mul(v,b-.5))
             verts.extend(struct.pack('<5f',*p,(x+.5+(w-1)*a)/dim,(y+.5+(h-1)*b)/(dh or dim)))
         tri.extend(struct.pack('<6I',*(4*k+idx for idx in (0,2,1,0,3,2))))
     (here/f'city{i}.bin').write_bytes(struct.pack('<II',len(verts)//20,len(tri)//4)+verts+tri)
@@ -558,12 +520,14 @@ def make():
         sizes=[]
         for c,u,v,color,g,m in geo:
             distance=math.sqrt(c[0]**2+c[2]**2+max(0,c[1]-3)**2)
-            density=scale*min(1,6/max(1,distance))**1.35
+            density=scale*min(1,5/max(1,distance))**1.6
+            if 6.4<c[0]<11.5 and c[1]<1.9 and -3<c[2]<-1: density=scale*1.76
             limit=1 if g>=1 else (8 if distance>20 else 256)
             sizes.append(tuple(max(1,min(limit,int(density*mag(a)+.6))) for a in (u,v)))
         rect=pack(sizes,dim,2)
         if rect:break
         scale*=.83
+    if not rect: raise RuntimeError('Geometry atlas did not fit')
     print('texels per meter',scale,flush=True)
     export(0,[(g[0],g[1],g[2],r) for g,r in zip(geo,rect)],dim)
     images={id(p[3]):p[3] for p in panels}
@@ -597,8 +561,15 @@ def make():
 if __name__=='__main__':
     if '--relight' not in sys.argv:make()
     if '--layout' not in sys.argv:
+        # Decode the CC0 material maps once for the offline renderer.
+        with (work/'scans.rgb').open('wb') as stream:
+            for name in ('asphalt_02_diff','asphalt_02_nor_gl','asphalt_02_rough','damaged_plaster_diff'):
+                with Image.open(here/'maps'/f'{name}_2k.jpg') as scan:
+                    assert scan.size==(2048,2048)
+                    stream.write(scan.convert('RGB').tobytes())
         subprocess.run(['clang++','-O3','-std=c++17',here/'bake.cpp','-o',work/'bake'],check=True)
         subprocess.run([work/'bake'],cwd=work,check=True)
         for i,h in [(0,4096),(2,2048)]:
             im=Image.frombytes('RGB',(4096,h),(work/f'bake{i}.rgb').read_bytes())
             im.save(here/f'atlas{i}.jpg',quality=93,subsampling=0)
+        Image.frombytes('L',(4096,2048),(work/'film.mask').read_bytes()).save(here/'puddles.png')
