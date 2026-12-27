@@ -1,6 +1,15 @@
 import Foundation
 import Network
 import os
+#if os(iOS) && canImport(BouncyBallCore) && !targetEnvironment(macCatalyst)
+import BouncyBallCore
+#endif
+
+private nonisolated func transportMetric(_ key: String, _ value: Double = 1) {
+    #if os(iOS) && canImport(BouncyBallCore) && !targetEnvironment(macCatalyst)
+    SessionRecorder.shared.sample(key, value)
+    #endif
+}
 
 let paddleNetworkLogger = Logger(
     subsystem: Bundle.main.bundleIdentifier ?? "com.MP.BouncyBall",
@@ -91,13 +100,16 @@ final class BouncyPaddlePeerConnection: @unchecked Sendable {
     }
 
     func send(_ message: BouncyPaddleMessage) {
+        let isMotion = Self.isMotionSample(message)
         guard isReady else {
-            if !Self.isMotionSample(message) {
+            transportMetric("transport.not_ready")
+            if !isMotion {
                 PaddleControllerDebugLog.append("drop \(Self.messageName(message)) because peer is not ready")
             }
             return
         }
-        if Self.isMotionSample(message), pendingSends > 8 {
+        if isMotion, pendingSends > 8 {
+            transportMetric("transport.motion_backlog_drop")
             droppedMotionSamples += 1
             if droppedMotionSamples == 1 || droppedMotionSamples.isMultiple(of: 60) {
                 PaddleControllerDebugLog.append("drop motion sample backlog=\(pendingSends) totalDropped=\(droppedMotionSamples)")
@@ -110,16 +122,27 @@ final class BouncyPaddlePeerConnection: @unchecked Sendable {
             var byteCount = UInt32(data.count).bigEndian
             let header = Data(bytes: &byteCount, count: MemoryLayout<UInt32>.size)
             pendingSends += 1
+            transportMetric("transport.pending", Double(pendingSends))
+            let bytes = header.count + data.count
+            let started = ProcessInfo.processInfo.systemUptime
             connection.send(content: header + data, contentContext: .defaultStream, isComplete: false, completion: .contentProcessed { [weak self] error in
                 guard let self else { return }
                 self.pendingSends = max(0, self.pendingSends - 1)
-                guard let error else { return }
+                guard let error else {
+                    // Local transport completion only. Remote response time is measured by probes.
+                    transportMetric("transport.send_ms", (ProcessInfo.processInfo.systemUptime - started) * 1000)
+                    transportMetric("transport.bytes", Double(bytes))
+                    if isMotion { transportMetric("transport.motion_written") }
+                    return
+                }
+                transportMetric("transport.send_error")
                 PaddleControllerDebugLog.append("send \(Self.messageName(message)) failed \(error.localizedDescription)")
                 DispatchQueue.main.async {
                     self.onStateChange?(.failed(error.localizedDescription))
                 }
             })
         } catch {
+            transportMetric("transport.encode_error")
             PaddleControllerDebugLog.append("encode \(Self.messageName(message)) failed \(error.localizedDescription)")
             DispatchQueue.main.async { [weak self] in
                 self?.onStateChange?(.failed(error.localizedDescription))

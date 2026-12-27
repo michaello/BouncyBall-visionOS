@@ -1,5 +1,6 @@
 #if os(visionOS)
 import Foundation
+import BouncyBallCore
 import RealityKit
 import SwiftUI
 import os
@@ -163,9 +164,14 @@ struct TableTennisSimulationSystem: System {
         context: SceneUpdateContext,
         model: TableTennisExperienceModel
     ) {
+        let log = SessionRecorder.shared
+        let start = ProcessInfo.processInfo.systemUptime
+        log.sample("volume_update_ms", context.deltaTime*1000)
         let step = TimeInterval(model.fixedTimeStep)
         let maxAccumulatedTime = step * 8
-        runtime.accumulatedTime = min(runtime.accumulatedTime + context.deltaTime, maxAccumulatedTime)
+        let pending = runtime.accumulatedTime + context.deltaTime
+        log.sample("volume_discarded_ms", max(0,pending-maxAccumulatedTime)*1000)
+        runtime.accumulatedTime = min(pending, maxAccumulatedTime)
 
         while runtime.accumulatedTime >= step {
             model.stepFrame(now: Date().timeIntervalSinceReferenceDate)
@@ -174,6 +180,17 @@ struct TableTennisSimulationSystem: System {
 
         RallyMonitor.shared.volume(model)
         let snapshot = TableTennisSnapshot(model: model)
+        if let last = runtime.lastSnapshot {
+            if last.contactCount != snapshot.contactCount || last.bounceCount != snapshot.bounceCount ||
+               last.leftScore != snapshot.leftScore || last.rightScore != snapshot.rightScore ||
+               last.paused != snapshot.paused || last.paddleMode != snapshot.paddleMode {
+                log.event("volume_change",["shots":Double(snapshot.rallyShotCount),
+                    "bounces":Double(snapshot.bounceCount),"contacts":Double(snapshot.contactCount),
+                    "left":Double(snapshot.leftScore),"right":Double(snapshot.rightScore)],
+                    tags:["mode":snapshot.paddleMode.rawValue,"paused":String(snapshot.paused)])
+            }
+        }
+        log.sample("volume_work_ms",(ProcessInfo.processInfo.systemUptime-start)*1000)
         if snapshot != runtime.lastSnapshot {
             runtime.lastSnapshot = snapshot
             model.latestSnapshot = snapshot

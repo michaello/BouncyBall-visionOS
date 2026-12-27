@@ -13,6 +13,7 @@
 		C00000132E70000000000013 /* BouncyBallCore in Frameworks */ = {isa = PBXBuildFile; productRef = C00000022E70000000000002 /* BouncyBallCore */; };
 		C00000142E70000000000014 /* TableTennisPresentation in Frameworks */ = {isa = PBXBuildFile; productRef = C00000042E70000000000004 /* TableTennisPresentation */; };
 		D000000B2E7000000000000B /* BouncyBall Watch.app in Embed Watch Content */ = {isa = PBXBuildFile; fileRef = D00000012E70000000000001 /* BouncyBall Watch.app */; platformFilter = ios; settings = {ATTRIBUTES = (RemoveHeadersOnCopy, ); }; };
+		C00000152E70000000000015 /* BouncyBallCore in Frameworks */ = {isa = PBXBuildFile; productRef = C00000052E70000000000005 /* BouncyBallCore */; };
 /* End PBXBuildFile section */
 
 /* Begin PBXContainerItemProxy section */
@@ -253,6 +254,7 @@
 			isa = PBXFrameworksBuildPhase;
 			buildActionMask = 2147483647;
 			files = (
+				C00000152E70000000000015 /* BouncyBallCore in Frameworks */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
@@ -346,6 +348,7 @@
 			);
 			name = "BouncyBall-iOS";
 			packageProductDependencies = (
+				C00000052E70000000000005 /* BouncyBallCore */,
 			);
 			productName = "BouncyBall-iOS";
 			productReference = 273E0F662E4DB53200CAA1E5 /* BouncyBall-iOS.app */;
@@ -1116,6 +1119,10 @@
 		C00000042E70000000000004 /* TableTennisPresentation */ = {
 			isa = XCSwiftPackageProductDependency;
 			productName = TableTennisPresentation;
+		};
+		C00000052E70000000000005 /* BouncyBallCore */ = {
+			isa = XCSwiftPackageProductDependency;
+			productName = BouncyBallCore;
 		};
 /* End XCSwiftPackageProductDependency section */
 	};

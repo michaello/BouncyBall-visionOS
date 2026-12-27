@@ -1,3 +1,4 @@
+import BouncyBallCore
 import simd
 import CoreMotion
 import SwiftUI
@@ -42,7 +43,8 @@ final class PhonePaddleControllerModel {
     let server: BouncyPaddleServer
     let motionManager = CMMotionManager()
     let hitHapticGenerator = UIImpactFeedbackGenerator(style: .heavy)
-    var lastRateTimestamp = Date().timeIntervalSinceReferenceDate
+    @ObservationIgnored var lastSensorTimestamp: TimeInterval?
+    var lastRateTimestamp = ProcessInfo.processInfo.systemUptime
     var lastRateSequence: UInt64 = 0
     private var stateTimer: Timer?
     var nextLatencyProbeSequence: UInt64 = 1
@@ -61,8 +63,13 @@ final class PhonePaddleControllerModel {
 
         server.onStateChange = { [weak self] status in
             PaddleControllerDebugLog.append("phone status \(status.label)")
+            // Use the compact status only. Full labels can contain endpoint names.
+            SessionRecorder.shared.event("network.state", tags: ["state": status.compactPhonePaddleLabel])
             self?.status = status
-            if self?.isConnected == false { self?.clearCalibration() }
+            if self?.isConnected == false {
+                self?.resetProbes()
+                self?.clearCalibration()
+            }
             switch status {
             case .failed(let reason), .waiting(let reason):
                 self?.networkWarning = Self.shortNetworkReason(reason)
@@ -80,6 +87,7 @@ final class PhonePaddleControllerModel {
             }
         }
         server.onWarning = { [weak self] reason in
+            SessionRecorder.shared.event("network.warning")
             self?.networkWarning = Self.shortNetworkReason(reason)
         }
         server.onMessage = { [weak self] message in
@@ -88,6 +96,8 @@ final class PhonePaddleControllerModel {
     }
 
     func shutdown() {
+        if controllerStarted { SessionRecorder.shared.event("controller.shutdown") }
+        resetProbes()
         PaddleControllerDebugLog.append("phone shutdown")
         controllerStarted = false
         stateTimer?.invalidate()
@@ -106,6 +116,7 @@ final class PhonePaddleControllerModel {
             return
         }
         controllerStarted = true
+        SessionRecorder.shared.event("controller.start")
         PaddleControllerDebugLog.append("phone start pairing=\(pairingID)")
         server.start()
         startMotion()
@@ -124,6 +135,8 @@ final class PhonePaddleControllerModel {
     }
 
     func stop() {
+        SessionRecorder.shared.event("controller.stop")
+        resetProbes()
         PaddleControllerDebugLog.append("phone stop")
         controllerStarted = false
         stopMotion(source: "controller stop")
@@ -144,12 +157,14 @@ final class PhonePaddleControllerModel {
     func sendCalibrate() {
         guard isConnected, isMotionRunning else { return }
         guard let step else {
+            SessionRecorder.shared.event("calibration.start")
             self.step = .center
             calibrationHint = nil
             return
         }
         guard let sample = latest, Date().timeIntervalSinceReferenceDate - sample.timestamp < 0.25,
               simd_length(sample.rotationRate.simdValue) < 0.65 else {
+            SessionRecorder.shared.event("calibration.reject", tags: ["reason": "stale_or_moving"])
             calibrationHint = "Hold still for a moment and tap again."
             return
         }
@@ -162,6 +177,7 @@ final class PhonePaddleControllerModel {
             self.step = .left
         case .left:
             guard let centerPose, simd_length(PaddleSweep.offset(pose, from: centerPose.attitudeQuaternion.simdValue)) >= 0.10 else {
+                SessionRecorder.shared.event("calibration.reject", tags: ["reason": "left_range"])
                 calibrationHint = "Turn the phone a little farther left and tap again."
                 return
             }
@@ -170,9 +186,11 @@ final class PhonePaddleControllerModel {
         case .right:
             guard let centerPose, let leftPose,
                   let sweep = PaddleSweep(center: centerPose, left: leftPose, right: pose) else {
+                SessionRecorder.shared.event("calibration.reject", tags: ["reason": "right_range"])
                 calibrationHint = "Turn farther right, opposite your left pose, and tap again."
                 return
             }
+            SessionRecorder.shared.event("calibration.complete")
             range = sweep
             self.step = nil
             lastCommand = "Range set"
@@ -197,6 +215,10 @@ final class PhonePaddleControllerModel {
     }
 
     private func sendCommand(_ event: BouncyPaddleControllerEvent, label: String) {
+        SessionRecorder.shared.event("controller.command", tags: [
+            "action": event.rawValue,
+            "result": isConnected ? "submitted" : "disconnected"
+        ])
         guard isConnected else {
             lastCommand = "\(label) not sent"
             networkWarning = "No receiver connected"

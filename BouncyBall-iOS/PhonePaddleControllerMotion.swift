@@ -1,3 +1,4 @@
+import BouncyBallCore
 import simd
 import CoreMotion
 import Foundation
@@ -10,9 +11,10 @@ extension PhonePaddleControllerModel {
             return
         }
         isMotionRunning = true
-        lastRateTimestamp = Date().timeIntervalSinceReferenceDate
+        lastRateTimestamp = ProcessInfo.processInfo.systemUptime
         lastRateSequence = samplesSent
         sendControllerState()
+        SessionRecorder.shared.event("motion.simulated")
         simulatedMotion = Task { [weak self] in
             let start = ProcessInfo.processInfo.systemUptime
             while !Task.isCancelled {
@@ -63,6 +65,7 @@ extension PhonePaddleControllerModel {
         return
         #else
         guard motionManager.isDeviceMotionAvailable else {
+            SessionRecorder.shared.event("motion.unavailable")
             networkWarning = "Device motion is unavailable"
             PaddleControllerDebugLog.append("motion unavailable")
             return
@@ -76,12 +79,15 @@ extension PhonePaddleControllerModel {
         }
 
         motionManager.deviceMotionUpdateInterval = 1.0 / 100.0
-        lastRateTimestamp = Date().timeIntervalSinceReferenceDate
+        lastSensorTimestamp = nil
+        SessionRecorder.shared.event("motion.start", ["target_hz": 100])
+        lastRateTimestamp = ProcessInfo.processInfo.systemUptime
         lastRateSequence = samplesSent
         PaddleControllerDebugLog.append("motion starting interval=100Hz")
         motionManager.startDeviceMotionUpdates(using: .xArbitraryCorrectedZVertical, to: .main) { [weak self] motion, error in
             guard let self else { return }
             if let error {
+                SessionRecorder.shared.sample("motion.error_code", Double((error as NSError).code))
                 self.networkWarning = error.localizedDescription
                 PaddleControllerDebugLog.append("motion update failed \(error.localizedDescription)")
                 return
@@ -95,6 +101,8 @@ extension PhonePaddleControllerModel {
     }
 
     func stopMotion(source: String = "unknown") {
+        if isMotionRunning { SessionRecorder.shared.event("motion.stop") }
+        lastSensorTimestamp = nil
         PaddleControllerDebugLog.append("motion stopping source=\(source)")
         #if DEBUG && targetEnvironment(simulator)
         simulatedMotion?.cancel()
@@ -110,6 +118,17 @@ extension PhonePaddleControllerModel {
     }
 
     func sendMotion(_ motion: CMDeviceMotion) {
+        let recorder = SessionRecorder.shared
+        let age = ProcessInfo.processInfo.systemUptime - motion.timestamp
+        if age >= 0 { recorder.sample("motion.delivery_age_ms", age * 1000) }
+        if let lastSensorTimestamp, motion.timestamp > lastSensorTimestamp {
+            let interval = motion.timestamp - lastSensorTimestamp
+            recorder.sample("motion.interval_ms", interval * 1000)
+            if interval > motionManager.deviceMotionUpdateInterval * 1.5 {
+                recorder.sample("motion.gap_ms", interval * 1000)
+            }
+        }
+        lastSensorTimestamp = motion.timestamp
         samplesSent += 1
         let sample = BouncyPaddleMotionSample(
             sequence: samplesSent,
@@ -123,6 +142,7 @@ extension PhonePaddleControllerModel {
     }
 
     private func transmit(_ raw: BouncyPaddleMotionSample) {
+        if !isConnected { SessionRecorder.shared.sample("motion.disconnected", 1) }
         latest = raw
         var sample = raw
         if step != nil {
@@ -141,10 +161,11 @@ extension PhonePaddleControllerModel {
     }
 
     func updateSampleRate() {
-        let now = Date().timeIntervalSinceReferenceDate
+        let now = ProcessInfo.processInfo.systemUptime
         let elapsed = max(now - lastRateTimestamp, 0.001)
         let count = samplesSent - lastRateSequence
         sampleRate = Double(count) / elapsed
+        if isMotionRunning { SessionRecorder.shared.sample("motion.hz", sampleRate) }
         lastRateTimestamp = now
         lastRateSequence = samplesSent
     }

@@ -5,6 +5,7 @@
 //  Created by Mike Pyrka on 14.08.2025.
 //
 
+import BouncyBallCore
 import UIKit
 import SwiftUI
 
@@ -24,8 +25,14 @@ final class AppDelegate: NSObject, UIApplicationDelegate {
         _ application: UIApplication,
         didFinishLaunchingWithOptions launchOptions: [UIApplication.LaunchOptionsKey: Any]?
     ) -> Bool {
+        SessionRecorder.shared.start(role: "phone")
         PaddleControllerDebugLog.append("app did finish launching")
         return true
+    }
+
+    func applicationWillTerminate(_ application: UIApplication) {
+        SessionRecorder.shared.event("app.terminate")
+        SessionRecorder.shared.flush()
     }
 
     func applicationWillResignActive(_ application: UIApplication) {

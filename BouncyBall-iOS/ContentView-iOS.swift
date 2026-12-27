@@ -1,3 +1,4 @@
+import BouncyBallCore
 import SwiftUI
 
 struct PhonePaddleControllerView: View {
@@ -19,10 +20,12 @@ struct PhonePaddleControllerView: View {
             .onAppear(perform: model.start)
             .onDisappear(perform: model.shutdown)
             .onChange(of: scenePhase) { _, phase in
+                SessionRecorder.shared.event("app.phase", tags: ["phase": String(describing: phase)])
                 if phase == .active {
                     model.start()
                 } else {
                     model.shutdown()
+                    SessionRecorder.shared.flush()
                 }
             }
         }

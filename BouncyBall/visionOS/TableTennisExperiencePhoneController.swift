@@ -1,5 +1,6 @@
 #if os(visionOS)
 import SwiftUI
+import BouncyBallCore
 import RealityKit
 import Combine
 import ARKit
@@ -18,6 +19,12 @@ extension TableTennisExperienceModel {
             client.onStateChange = { [weak self] status in
                 self?.phoneLogger.info("state \(status.label, privacy: .public)")
                 PaddleControllerDebugLog.append("vision status \(status.label)")
+                // Persist only a categorical status, never the Bonjour device name.
+                let category = String(describing:status).prefix(while: { $0.isLetter })
+                SessionRecorder.shared.event("controller_state",tags:["state":String(category)])
+                if case .failed(let reason) = status, reason.contains("DefunctConnection") {
+                    SessionRecorder.shared.event("discovery_defunct")
+                }
                 self?.controllerStatus = status
                 switch status {
                 case .failed(let reason), .waiting(let reason):
@@ -134,7 +141,9 @@ extension TableTennisExperienceModel {
             phoneMotionRunning = true
             latestPhoneSample = sample
             lastControllerSequence = sample.sequence
-            lastControllerSampleAgeMilliseconds = max(0, Date().timeIntervalSinceReferenceDate - sample.timestamp) * 1000
+            let delta = (Date().timeIntervalSinceReferenceDate-sample.timestamp)*1000
+            SessionRecorder.shared.sample("phone_wall_delta_ms",delta)
+            lastControllerSampleAgeMilliseconds = max(0, delta)
             controllerWarning = nil
             if neutralPhoneAttitude == nil {
                 neutralPhoneAttitude = sample.attitudeQuaternion.simdValue
@@ -222,7 +231,9 @@ extension TableTennisExperienceModel {
     func handlePhoneLatencyProbe(_ probe: BouncyPaddleLatencyProbe) {
         if probe.isReply {
             guard let sentTimestamp = pendingLatencyProbes.removeValue(forKey: probe.sequence) else { return }
-            controllerLatencyMilliseconds = max(0, Date().timeIntervalSinceReferenceDate - sentTimestamp) * 500
+            let roundTrip = max(0, Date().timeIntervalSinceReferenceDate - sentTimestamp) * 1000
+            SessionRecorder.shared.sample("phone_rtt_ms",roundTrip)
+            controllerLatencyMilliseconds = roundTrip / 2
         } else {
             phoneClient?.send(.latencyProbe(.init(
                 sequence: probe.sequence,

@@ -1,3 +1,4 @@
+import BouncyBallCore
 import SwiftUI
 
 struct PhonePaddleConnectionCard: View {
@@ -58,6 +59,7 @@ struct PhonePaddleMotionCard: View {
                         .buttonStyle(.borderedProminent)
                         .controlSize(.large)
                     Button("Cancel") {
+                        SessionRecorder.shared.event("calibration.cancel")
                         model.step = nil
                         model.calibrationHint = nil
                     }
@@ -171,7 +173,7 @@ struct PhonePaddleMetric: View {
     }
 }
 
-private extension BouncyPaddleConnectionStatus {
+extension BouncyPaddleConnectionStatus {
     var compactPhonePaddleLabel: String {
         switch self {
         case .idle:
