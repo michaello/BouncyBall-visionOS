@@ -389,9 +389,20 @@ private enum StreetError: Error {
         let mesh = MeshResource.generatePlane(width: 0.144*ratio, height: 0.145*ratio)
         for side: Float in [-1,1] {
             let layer = ModelEntity(mesh: mesh, materials: [stipple])
-            layer.position = [0,0.0335*ratio,side*0.00578*ratio]
+            layer.position = [0,(0.0335-0.029)*ratio,side*0.00578*ratio]
             player.addChild(layer)
         }
+    }
+
+    /// Both engines use the center of the hitting face as the tracked pivot.
+    static func installBlade(on player: Entity) async throws -> Entity {
+        let blade = try await Entity(named: "AuthoredPaddle", in: realityKitContentBundle)
+        blade.name = "AB Blade"
+        player.children.removeAll()
+        player.addChild(blade)
+        blade.scale *= 0.16 / blade.visualBounds(relativeTo: player).extents.x
+        blade.position.y -= 0.029 * 0.16 / 0.15
+        return blade
     }
 
     func dressCourt(_ court: Entity) async throws {
@@ -402,13 +413,8 @@ private enum StreetError: Error {
             throw StreetError.missingCourt
         }
         if player.findEntity(named: "AB Blade") == nil {
-            let blade = try await Entity(named: "AuthoredPaddle", in: realityKitContentBundle)
-            blade.name = "AB Blade"
-            player.children.removeAll()
-            player.addChild(blade)
-            blade.scale *= 0.16 / blade.visualBounds(relativeTo: player).extents.x
+            _ = try await Self.installBlade(on:player)
         }
-
         let imageURL = assetDirectory.appendingPathComponent("street-probe.png")
         guard let src = CGImageSourceCreateWithURL(imageURL as CFURL, nil),
               let probeImage = CGImageSourceCreateImageAtIndex(src, 0, nil) else {

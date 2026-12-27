@@ -5,7 +5,8 @@ import BouncyBallCore
 struct Sample: Encodable {
     let tick: Int
     let t: Double
-    let ball, paddle, spin, velocity: SIMD3<Float>
+    let ball, spin, velocity: SIMD3<Float>
+    var paddle: SIMD3<Float>
     let rotation: SIMD4<Float>
     let events: [String]
 }
@@ -15,7 +16,11 @@ struct Sample: Encodable {
         let encoder = JSONEncoder()
         encoder.outputFormatting = [.sortedKeys]
         var game = LocalMatch(seed: 20261225)
-        var last = -120
+        // Solve the match first. Only the display arm may anticipate the known
+        // contact times. Ball positions and gameplay events stay deterministic.
+        var frames = [Sample]()
+        var hits: [(Int,SIMD3<Float>)] = []
+        let ready = AssistedStroke.ready
         var shots = 0
         for i in 0..<7200 {
             var events: [String] = []
@@ -28,7 +33,7 @@ struct Sample: Encodable {
             let lateral = p.z
             if p.x < -0.79, game.match.rally.receiverReadySide == .left {
                 if i < 6600 && game.strike(.left,lateral:lateral,aim:shots%2==0 ? 0.57 : -0.55,pace:1.18) {
-                    last = i
+                    hits.append((i, p - [0.024,0,0]))
                     shots += 1
                 }
             } else if p.x > 0.79 {
@@ -36,8 +41,16 @@ struct Sample: Encodable {
             }
             let f = game.step()
             let r = simd_quatf(angle: Float.pi/2 + 0.1*sin(Float(i)*0.04), axis: [0,1,0])
-            let paddle = SIMD3<Float>(-1.15 + 0.34*exp(-Float(i-last)/10), max(0.12,p.y),lateral)
-            let frame = Sample(tick:i,t:Double(i)/120,ball:f.position,paddle:paddle,spin:f.spin,velocity:f.velocity,rotation:r.vector,events:events+f.events)
+            frames.append(Sample(tick:i,t:Double(i)/120,ball:f.position,spin:f.spin,
+                                 velocity:f.velocity,paddle:ready,rotation:r.vector,events:events+f.events))
+        }
+        for (tick,point) in hits {
+            let span = AssistedStroke.duration
+            for step in -span...span where frames.indices.contains(tick+step) {
+                frames[tick+step].paddle = AssistedStroke.path(through:point,offset:Float(step))
+            }
+        }
+        for frame in frames {
             print(String(decoding:try encoder.encode(frame),as:UTF8.self))
         }
     }

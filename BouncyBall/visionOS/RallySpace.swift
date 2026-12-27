@@ -26,6 +26,7 @@ final class RallyCourt {
     @ObservationIgnored private var practice: PracticeSession?
     @ObservationIgnored private var room: MatchRoom?
     @ObservationIgnored private var board: ModelEntity?
+    @ObservationIgnored private var assistance = AssistedStroke()
     @ObservationIgnored private var pending = 0.0
     @ObservationIgnored private var handPose: TableTennisPose?
     @ObservationIgnored private var lastHand = 0.0
@@ -103,6 +104,7 @@ final class RallyCourt {
         roomName = ""
         monitorPaddle = nil
         playing = false
+        assistance = AssistedStroke()
         pending = 0
         previous = nil
     }
@@ -173,9 +175,10 @@ final class RallyCourt {
         let p = frame.position
         let tracked = time-lastHand < 0.09 ? handPose : nil
         let button = CourtPlacement.assisted(frame, pending: pending > time)
-        let pose = tracked ?? TableTennisPose(position:[-1.22,0.18,0],
+        let pose = tracked ?? TableTennisPose(position:AssistedStroke.ready,
             orientation:simd_quatf(angle: -.pi/2,axis:[0,1,0]))
         var display = pose
+        var assistedHit = false
         if frame.ready == .left {
             let old = previous ?? pose
             let contact = tracked != nil && PaddleSweep.contact(ballStart:ball,ballEnd:p,
@@ -187,10 +190,12 @@ final class RallyCourt {
                 if (practice?.strike(lateral:z,aim:aim,pace:1.05) ??
                     room?.strike(lateral:z,aim:aim,pace:1.05)) == true {
                     pending = 0
-                    if button { display.position = p - [0.028,0,0] }
+                    assistedHit = button
                 }
             }
         }
+        let predicted = assistance.update(tick:frame.tick,ball:p,velocity:frame.velocity,didReturn:assistedHit)
+        if tracked == nil { display.position = predicted }
         monitorPaddle = display.position
         for event in frame.events where ["hit-left","hit-right","table","net","practiceWall","edge","floor"].contains(event) {
             RallyMonitor.shared.contact(event,speed:length(frame.velocity))

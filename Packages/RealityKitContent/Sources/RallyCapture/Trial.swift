@@ -50,11 +50,7 @@ enum Invalid: Error { case input, fallback, edit }
         let game = TableTennisSceneRenderer(configuration: config)
         guard game.diagnosticsSnapshot().assetSource == .authored,
               let player = game.rootEntity.findEntity(named: "Left Paddle") else { throw Invalid.fallback }
-        let blade = try await Entity(named: "AuthoredPaddle", in: realityKitContentBundle)
-        blade.name = "AB Blade"
-        player.children.removeAll()
-        player.addChild(blade)
-        blade.scale *= 0.16 / blade.visualBounds(relativeTo: player).extents.x
+        let blade = try await Street.installBlade(on:player)
         print("Paddle dimensions (m)",blade.visualBounds(relativeTo: player).extents)
         game.rootEntity.position.y = config.tableHeight
         // Offscreen rendering has no room probe. Keep this court rig identical in all passes.

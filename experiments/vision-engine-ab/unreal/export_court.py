@@ -30,7 +30,8 @@ def export(name,out):
             if table:pts.append((100*x,-100*y,100*z))
             else:
                 # Undo the authoring display enlargement. Center the blade on its collision origin.
-                pts.append((100*(x*flip+move[0]),100*(z*flip+move[2]),100*(y+move[1]-.029)))
+                scale=100 * .16/.15
+                pts.append((scale*(x*flip+move[0]),scale*(z*flip+move[2]),scale*(y+move[1]-.029)))
         counts=[int(v) for v in attr('faceVertexCounts').strip('[]').split(',')]
         indices=[int(v) for v in attr('faceVertexIndices').strip('[]').split(',')]
         assert sum(counts)==len(indices) and min(indices)>=0 and max(indices)<len(pts)
