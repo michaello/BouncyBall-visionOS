@@ -28,6 +28,8 @@ final class PracticeSession {
 
     func setHandAccess(_ allowed: Bool) { input = allowed ? .hand : .button }
 
+    var wallOrientation: simd_quatf { wall.orientation }
+
     var snapshot: LocalMatch.Snapshot {
         mode == .wall ? wall.snapshot : game.snapshot
     }
@@ -56,6 +58,11 @@ final class PracticeSession {
             return true
         case .wall: return wall.strike(lateral: lateral, aim: aim, pace: pace)
         }
+    }
+
+    func applyWallHit(lateral: Float, velocity: SIMD3<Float>, spin: SIMD3<Float>) -> Bool {
+        guard mode == .wall else { return false }
+        return wall.hit(lateral:lateral,velocity:velocity,spin:spin)
     }
 
     @discardableResult
@@ -87,7 +94,7 @@ final class PracticeSession {
             }
             frame = game.step()
         }
-        if frame.events.contains("settled") {
+        if mode == .bot, frame.events.contains("settled") {
             if !returnedThisPoint { pointsWithoutReturn += 1 }
             returnedThisPoint = false
             hold = 102
@@ -115,6 +122,8 @@ final class PracticeSession {
 
         init() { reducer.reduce(.sessionStarted) }
 
+        var orientation: simd_quatf { ball.orientation }
+
         var snapshot: LocalMatch.Snapshot {
             guard case .freeWall(let drill) = reducer.state.modeState else { preconditionFailure() }
             return .init(tick: tick, point: misses, position: ball.position, velocity: ball.velocity,
@@ -128,15 +137,22 @@ final class PracticeSession {
             let p = ball.position
             guard ready, lateral.isFinite, aim.isFinite, pace.isFinite,
                   abs(p.z - lateral) <= 0.115, p.x >= -1.65, ball.velocity.x < 0 else { return false }
-            // Aim through the reflected landing point. The actual rebound,
-            // including tangential friction and spin, comes from the controller.
+            // Only the button and scripted controls use the planned return.
             let time = min(1.30, max(0.78, pace)) * (0.32 - p.x * 0.24)
             let velocity = SIMD3<Float>((0.72 - p.x) / time,
                 (0.02 - p.y) / time + 4.9 * time,
                 (min(0.43, max(-0.43, aim)) - p.z) / time)
-            ball.setPostHitState(velocity: velocity, spin: .zero)
+            return hit(lateral:lateral,velocity:velocity,spin:.zero)
+        }
+
+        mutating func hit(lateral: Float, velocity: SIMD3<Float>, spin: SIMD3<Float>) -> Bool {
+            guard ready, ball.velocity.x < 0, lateral.isFinite,
+                  abs(ball.position.z-lateral) <= 0.115, length_squared(velocity).isFinite,
+                  length_squared(spin).isFinite else { return false }
+            ball.setPostHitState(velocity:velocity,spin:spin)
             ready = false
-            reducer.reduce(.paddleHit(.init(hitter: .left, speed: Double(length(velocity)), spin: .init(x: 0, y: 0, z: 0))))
+            reducer.reduce(.paddleHit(.init(hitter:.left, speed:Double(length(velocity)),
+                spin:.init(x:Double(spin.x),y:Double(spin.y),z:Double(spin.z)))))
             events.append("hit-left")
             return true
         }
@@ -150,19 +166,28 @@ final class PracticeSession {
             }
             tick += 1
             let changes = ball.step(dt: LocalMatch.dt)
-            var missed = changes.didStop || ball.position.x < -1.65
+            let court = ball.configuration
+            let length = court.tableHalfLength ?? 1.37
+            let width = court.tableHalfWidth ?? 0.7625
+            let p = ball.position
+            // A free drill has no two-bounce rule. Keep integrating through
+            // any number of table contacts in both directions, including rolls.
+            var missed = changes.didStop || p.x < -length-court.radius ||
+                abs(p.z) > width+court.radius || p.y < court.tableSurfaceY-court.radius
             for contact in changes.contacts {
-                events.append(contact.kind.rawValue)
                 switch contact.kind {
                 case .practiceWall:
-                    if abs(ball.position.z) <= 0.7625 && (0...1.37).contains(ball.position.y) {
-                        reducer.reduce(.wallReturned)
-                    } else { missed = true }
+                    guard abs(p.z) <= width, (0...length).contains(p.y) else {
+                        missed = true
+                        continue
+                    }
+                    reducer.reduce(.wallReturned)
+                    ready = ball.velocity.x < 0
                 case .table, .edge:
-                    if ready || ball.velocity.x > 0 { missed = true }
-                    else { ready = true }
+                    if ball.velocity.x < 0 { ready = true }
                 default: missed = true
                 }
+                events.append(contact.kind.rawValue)
             }
             if missed {
                 ready = false

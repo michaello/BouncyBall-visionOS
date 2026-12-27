@@ -32,11 +32,13 @@ struct MarketEntry: View {
             guard !court.startedEntry, !court.active else { return }
             court.startedEntry = true
             countdown = true
-            message = "Entering the immersive court in 4 seconds. Swing either hand to start."
+            let wall = ProcessInfo.processInfo.arguments.contains("-wall-drill")
+            message = wall ? "Starting wall practice in 4 seconds. Turn the paddle to aim." :
+                "Entering the immersive court in 4 seconds. Swing either hand to start."
             do { try await Task.sleep(for:.seconds(4)) } catch { return }
             guard countdown, !opening, !court.active else { return }
             countdown = false
-            if phase == .active { await play(true) }
+            if phase == .active { await play(!wall) }
             else { message = "Ready when you are." }
         }
     }

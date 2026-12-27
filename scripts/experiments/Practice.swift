@@ -56,7 +56,12 @@ struct PracticeCheck {
             precondition((firstReturn ?? Int.max) < 3600)
             if mode == .wall { precondition(session.snapshot.score.leftPoints >= 4) }
             precondition(trace.first?.events.contains(where: { $0.hasPrefix("serve-") }) == true)
-            for _ in 0..<102 { precondition(session.step().events.isEmpty) }
+            if mode == .bot {
+                for _ in 0..<102 { precondition(session.step().events.isEmpty) }
+            } else {
+                let p = session.snapshot.position
+                precondition(p.x < -1.37 || abs(p.z) > 0.7625 || p.y < 0)
+            }
             let next = session.step()
             precondition(next.events.contains(where: { $0.hasPrefix("serve-") }))
             session.restart()

@@ -183,9 +183,18 @@ extension TableTennisPhysicsController {
         var events = StepEvents()
         let surface = surface(for: kind)
 
+        let start = position
         position.x += velocity.x * dt
         position.z += velocity.z * dt
         position.y = supportCenterY(for: kind)
+        // A rolling ball still meets the folded board at the end of the half-table.
+        if kind == .table, configuration.practiceWallX != nil,
+           let hit = earliestCollision(from:start,to:position), hit.kind == .practiceWall {
+            position = start + (position-start)*hit.fraction
+            events.contacts.append(resolveContact(normal:hit.normal,kind:hit.kind))
+            integrateOrientation(dt:dt)
+            return events
+        }
         velocity.x *= surface.rollingFriction
         velocity.z *= surface.rollingFriction
         velocity.y = 0

@@ -17,3 +17,8 @@ swiftc -I "$out" -L "$out" -lBouncyBallCore \
     BouncyBall/Shared/{CourtPlacement,LocalMatch,TableTennisRallyPlanner}.swift \
     experiments/vision-engine-ab/eval/PlacementChecks.swift -o "$out/placement"
 "$out/placement"
+swiftc -whole-module-optimization -I "$out" -L "$out" -lBouncyBallCore \
+    BouncyBall/Physics/{PaddleSweep,TableTennisPhysicsController*}.swift \
+    BouncyBall/Shared/{LocalMatch,TableTennisRallyPlanner,PracticeSession}.swift \
+    BouncyBall/visionOS/WallStroke.swift experiments/vision-engine-ab/eval/WallChecks.swift -o "$out/wall"
+"$out/wall"

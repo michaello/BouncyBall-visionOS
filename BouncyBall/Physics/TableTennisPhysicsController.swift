@@ -218,7 +218,9 @@ struct TableTennisPhysicsController {
         }
 
         if let supportedSurface {
-            return stepSupportedMotion(kind: supportedSurface, dt: dt)
+            events = stepSupportedMotion(kind: supportedSurface, dt: dt)
+            contactCount += events.contacts.count
+            return events
         }
 
         var remainingTime = dt
