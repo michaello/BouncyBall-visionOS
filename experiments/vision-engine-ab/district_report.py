@@ -99,6 +99,12 @@ result = dict(verdict='Provisional', hardware='Apple M2 Max', resolution=[1920, 
               origin='Project-authored geometry, generated lighting and rasterized macOS type. No fonts bundled.',
               visionArchiveBytes=archive['bytes'], signed=archive['signed'], headset=None,
               manifests={str(p.relative_to(root)): digest(p) for p in proof})
+if 'reflectionMask' in reality or 'lightingProbe' in reality:
+    for field, name in [('reflectionMask', 'puddles.png'), ('lightingProbe', 'street-probe.png')]:
+        check(reality.get(field) == digest(here / 'street' / name), name + ' mismatch')
+    result['realityKitLighting'] = {k: reality[k] for k in ('reflectionMask', 'lightingProbe')}
+    result['origin'] = 'Original geometry and lettering with CC0 Poly Haven material maps. No fonts bundled.'
+    result['materials'] = read(here / 'street/maps/provenance.json')
 put(root / 'results.json', result)
 print('Validated 27 pairs, 4266 timings, 6 shared assets and', len(actual), 'archive files')
 print(json.dumps(timings))

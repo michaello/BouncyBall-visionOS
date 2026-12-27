@@ -1,4 +1,5 @@
 import AppKit
+import ImageIO
 import RealityKit
 import RealityKitContent
 import simd
@@ -101,6 +102,10 @@ private enum StreetError: Error {
     let data = try Data(contentsOf: path.appendingPathComponent("city\(id).bin"), options: .mappedIfSafe)
     let nativeUV = ProcessInfo.processInfo.environment["RALLY_UV_NATIVE"] == "1"
     var mesh = MeshDescriptor()
+    var reflection = MeshDescriptor()
+    let maskPath = path.appendingPathComponent("puddles.png")
+    let reflective = FileManager.default.fileExists(atPath: maskPath.path)
+        && ProcessInfo.processInfo.environment["RALLY_DRY"] != "1"
     try data.withUnsafeBytes { (bytes: UnsafeRawBufferPointer) in
         guard bytes.count >= 8 else { throw StreetError.corruptedMesh }
         func word(_ i: Int) -> UInt32 {
@@ -130,6 +135,35 @@ private enum StreetError: Error {
         mesh.positions = MeshBuffer(positions)
         mesh.textureCoordinates = MeshBuffer(uv)
         mesh.primitives = .triangles(indices)
+        if id == 1 && reflective {
+            // Reflect each illuminated sign about y=0. Each eye projects the
+            // mirrored geometry independently. Ripples break up the silhouette.
+            guard n % 4 == 0 else { throw StreetError.corruptedMesh }
+            var p: [V] = [], tex: [SIMD2<Float>] = [], tris: [UInt32] = []
+            for k in stride(from: 0, to: n, by: 4) {
+                let center = (positions[k] + positions[k+2]) / 2
+                guard abs(center.x) < 19, center.y > 1.9 else { continue }
+                let steps = max(6, Int(simd_distance(positions[k],positions[k+3]) * 43))
+                for j in 0...steps {
+                    let t = Float(j) / Float(steps)
+                    let offset = UInt32(p.count)
+                    for side in 0...1 {
+                        let a = k + side, b = k + 3 - side
+                        var q = positions[a] + (positions[b] - positions[a]) * t
+                        q.y = -q.y
+                        q.z += 0.019 * sin(q.y * 38 + center.x) + 0.012 * sin(q.y * 141)
+                        q.x += 0.016 * cos(88 * q.y - center.z * 6)
+                        p.append(q)
+                        tex.append(uv[a] + (uv[b] - uv[a]) * t)
+                    }
+                    if j > 0 { tris += [offset-2,offset-1,offset,offset,offset-1,offset+1] }
+                }
+            }
+            guard !tris.isEmpty else { throw StreetError.corruptedMesh }
+            reflection.positions = MeshBuffer(p)
+            reflection.textureCoordinates = MeshBuffer(tex)
+            reflection.primitives = .triangles(tris)
+        }
         print("city\(id) vertices=\(n) triangles=\(m/3) nativeUV=\(nativeUV)")
     }
     let atlas = try await TextureResource(contentsOf: path.appendingPathComponent("atlas\(id).jpg"),
@@ -137,11 +171,23 @@ private enum StreetError: Error {
     var m = UnlitMaterial(applyPostProcessToneMap: false)
     m.color = .init(tint: .white, texture: .init(atlas))
     m.faceCulling = .none
-    return ModelEntity(mesh: try .generate(from: [mesh]), materials: [m])
+    if id == 2 && reflective {
+        let wet = try await TextureResource(contentsOf: maskPath, options: .init(semantic: .raw))
+        m.blending = .transparent(opacity: .init(scale: 1, texture: .init(wet)))
+        m.writesDepth = true
+    }
+    let block = ModelEntity(mesh: try .generate(from: [mesh]), materials: [m])
+    if id == 1 && reflective {
+        let mirror = ModelEntity(mesh: try .generate(from: [reflection]), materials: [m])
+        mirror.name = "Puddle sign reflections"
+        block.addChild(mirror)
+    }
+    return block
 }
 
 @MainActor final class Street {
     let isBaked: Bool
+    private let assetDirectory: URL
     // Streaks are tapered at both ends. Two crossed faces preserve the profile in stereo.
     private func addRain(_ boxes: [Venue.Box]) throws {
         var d = MeshDescriptor()
@@ -167,6 +213,8 @@ private enum StreetError: Error {
 
     private var wisps: [(Entity, V, Float)] = []
     private var ripples: [(Entity, Float)] = []
+    private var sillLights: [(Entity, Float)] = []
+    private var brakeLights: [(Entity, Float)] = []
 
     // Raw scalar maps avoid applying an sRGB curve to the coverage values.
     private func mask(size: Int = 128, _ coverage: (Float, Float) -> Float) throws -> TextureResource {
@@ -212,16 +260,16 @@ private enum StreetError: Error {
         let signs: [(Float,Float,Float,Float,V)] = [
             (-0.41,-1,4.9,3.85,[0.13,0.97,0.72]),
             (1.16,1,5.01,4.02,[1,0.15,0.37]),
-            (2.7,-1,4.17,3.41,[1,0.21,0.08]),
-            (4.32,1,4.61,3.86,[0.24,0.88,1]),
-            (6.25,-1,5.87,5.15,[1,0.14,0.3]),
-            (9.64,-1,4.55,3.37,[0.2,0.79,1]),
-            (11.27,1,3.92,2.54,[1,0.18,0.33])
+            (4.94,-1,3.52,2.7,[1,0.19,0.04]),
+            (4.19,1,3.47,2.74,[0.04,1,0.86]),
+            (7.53,-1,6.58,4.15,[1,0.14,0.3]),
+            (11.5,-1,3.99,2.89,[0.2,0.79,1]),
+            (11.27,1,4.5,2.4,[1,0.18,0.33])
         ]
         for (x,side,y,h,tint) in signs {
-            let e = ModelEntity(mesh: vertical, materials: [veil(pool,tint,0.12)])
+            let e = ModelEntity(mesh: vertical, materials: [veil(pool,tint,0.21)])
             e.position = [x-0.21,y,side*(2.34+0.22*sin(x))]
-            e.scale = [3.7,h*1.85,1]
+            e.scale = [4.1,h*1.95,1]
             e.orientation = simd_quatf(angle: -.pi/2, axis: [0,1,0])
             root.addChild(e)
         }
@@ -232,14 +280,44 @@ private enum StreetError: Error {
             e.orientation = simd_quatf(angle: -.pi/2, axis: [0,1,0])
             root.addChild(e)
         }
+        // Street lights scatter in mist at different depths, away from the playing surface.
+        let pools: [(V, V, V, Float)] = [
+            ([3.23,1.74,-3.07],[2.5,2.6,1],[1.0,0.47,0.09],0.24),
+            ([6.20,0.70,-2.54],[1.25,0.75,1],[1,0.025,0.005],0.36),
+            ([6.20,0.70,-1.46],[1.25,0.75,1],[1,0.025,0.005],0.36),
+            ([8.43,1.60,-2],[1.32,0.72,1],[1,0.78,0.39],0.22),
+            ([11.82,3.17,2.04],[7,8,1],[0.025,0.63,0.75],0.24),
+            ([17.52,2.4,-2.4],[9.1,7.8,1],[0.87,0.38,0.08],0.23),
+            ([18.67,4.0,0],[19,15,1],[0.21,0.46,0.49],0.48)
+        ]
+        for (position, size, tint, alpha) in pools {
+            let glow = ModelEntity(mesh: vertical, materials: [veil(pool,tint,alpha)])
+            glow.position = position
+            glow.scale = size
+            glow.orientation = simd_quatf(angle: -.pi/2, axis: [0,1,0])
+            root.addChild(glow)
+        }
+        // A passing light crosses the rear junction. Keep it outside the ball corridor.
+        for side: Float in [-1,1] {
+            let beam = ModelEntity(mesh: vertical, materials: [veil(pool,[1,0.75,0.39],0.79)])
+            beam.orientation = simd_quatf(angle: -.pi/2, axis: [0,1,0])
+            beam.scale = [1.6,1.25,1]
+            motion.addChild(beam)
+            sillLights.append((beam,side))
+            let glint = ModelEntity(mesh: .generatePlane(width: 2.23,depth: 0.75),
+                                    materials: [veil(pool,[1,0.11,0.018],0.36)])
+            glint.position = [5.97,0.009,-2+side*0.56]
+            motion.addChild(glint)
+            brakeLights.append((glint,side))
+        }
         let plume = try mask { u,v in
             let dx = u + 0.19*sin(5*v+1.8*u) + 0.06*cos(10*v)
             let r = dx*dx*1.65 + v*v
             let turbulence = 0.73 + 0.14*cos(8*dx+3*v) + 0.13*sin(14*dx-4*v)
             return max(0,1-r) * max(0,1-r) * turbulence
         }
-        let haze = veil(plume,[1,0.91,0.82],0.15)
-        for origin: V in [[-0.64,1.18,-3.97],[3.21,1.18,-3.96],[7.43,1.18,3.96]] {
+        let haze = veil(plume,[1,0.83,0.67],0.25)
+        for origin: V in [[-0.64,1.18,-3.97],[3.31,1.24,-3.39],[7.43,1.18,3.96]] {
             for i in 0..<6 {
                 let e = ModelEntity(mesh: vertical, materials: [haze])
                 motion.addChild(e)
@@ -266,6 +344,17 @@ private enum StreetError: Error {
     }
 
     private func animateAtmosphere(_ t: Float) {
+        let crossing = (t + 0.64).truncatingRemainder(dividingBy: 9)
+        for (light,side) in sillLights {
+            let z = 6.7 - crossing * 2.18 + side * 0.57
+            light.position = [19.17,0.59,z]
+            light.isEnabled = abs(z) < 5.1
+            light.components.set(OpacityComponent(opacity: max(0,min(1,5.1-abs(z)))))
+        }
+        for (e,side) in brakeLights {
+            let angle = t*1.84 + 0.08*side
+            e.components.set(OpacityComponent(opacity: 0.42 + 0.31*cos(angle) + 0.15*sin(angle*3)))
+        }
         for (e,p,seed) in wisps {
             let age = (t * 0.43 + seed + abs(p.x)).truncatingRemainder(dividingBy: 1)
             let drift = 0.09 * sin(7*age + p.x + seed) + 0.13*age
@@ -319,23 +408,11 @@ private enum StreetError: Error {
             blade.scale *= 0.16 / blade.visualBounds(relativeTo: player).extents.x
         }
 
-        // The headless renderer has no room probe. Keep highlights attached to the venue.
-        guard let ctx = CGContext(data: nil, width: 512, height: 256, bitsPerComponent: 8, bytesPerRow: 2048,
-                                  space: CGColorSpace(name: CGColorSpace.sRGB)!,
-                                  bitmapInfo: CGImageAlphaInfo.noneSkipLast.rawValue) else {
+        let imageURL = assetDirectory.appendingPathComponent("street-probe.png")
+        guard let src = CGImageSourceCreateWithURL(imageURL as CFURL, nil),
+              let probeImage = CGImageSourceCreateImageAtIndex(src, 0, nil) else {
             throw StreetError.textureCreation
         }
-        func strip(_ x: Int, _ y: Int, _ w: Int, _ h: Int, _ rgb: V) {
-            ctx.setFillColor(NSColor(rgb: rgb).cgColor)
-            ctx.fill(CGRect(x: x, y: y, width: w, height: h))
-        }
-        strip(0,0,512,256,[0.18,0.17,0.23])
-        strip(0,112,512,144,[0.33,0.40,0.54])
-        strip(35,97,61,83,[0.98,0.26,0.48])
-        strip(304,106,74,68,[0.11,0.82,1])
-        strip(155,128,79,25,[1,0.81,0.55])
-        strip(0,204,512,26,[0.93,0.97,1])
-        guard let probeImage = ctx.makeImage() else { throw StreetError.textureCreation }
         let probe: EnvironmentResource
         if #available(macOS 27, visionOS 27, *) {
             probe = try await EnvironmentResource(equirectangular: probeImage, options: .init())
@@ -344,13 +421,13 @@ private enum StreetError: Error {
         }
         let light = Entity()
         var ibl = ImageBasedLightComponent(source: .single(probe))
-        ibl.intensityExponent = 0.6
+        ibl.intensityExponent = 1.45
         ibl.inheritsRotation = true
         light.components.set(ibl)
         court.addChild(light)
         court.components.set(ImageBasedLightReceiverComponent(imageBasedLight: light))
-        key.components[SpotLightComponent.self]?.intensity = 8100
-        fill.components[DirectionalLightComponent.self]?.intensity = 780
+        key.components[SpotLightComponent.self]?.intensity = 7400
+        fill.components[DirectionalLightComponent.self]?.intensity = 560
 
         func pigment(_ color: V, _ rough: Float, _ metal: Float, _ bounce: Float) -> PhysicallyBasedMaterial {
             var m = PhysicallyBasedMaterial()
@@ -362,12 +439,12 @@ private enum StreetError: Error {
             m.emissiveIntensity = bounce
             return m
         }
-        let cherry = pigment([0.94,0.045,0.14],0.72,0,0.24)
+        let cherry = pigment([0.93,0.026,0.073],0.6,0,0.32)
         let wood = pigment([0.87,0.53,0.25],0.53,0,0.095)
         let sponge = pigment([1,0.52,0.17],0.63,0,0.085)
         let steel = pigment([0.59,0.68,0.77],0.32,0.56,0.05)
         let graphite = pigment([0.11,0.18,0.26],0.41,0.32,0.14)
-        let white = pigment([1,0.96,0.85],0.65,0,0.42)
+        let white = pigment([1,0.96,0.85],0.65,0,0.59)
         var rubberFaces = 0
         func refine(_ node: Entity, _ inherited: PhysicallyBasedMaterial? = nil) {
             let label = node.name.lowercased()
@@ -384,10 +461,10 @@ private enum StreetError: Error {
                     // Preserve authored line work, grain, and the occlusion band under the net.
                     surface.emissiveColor = .init(color: NSColor(rgb: [0.58,0.88,1]),
                                                   texture: surface.baseColor.texture)
-                    surface.baseColor.tint = NSColor(rgb: [0.63,0.76,0.92])
-                    surface.emissiveIntensity = 0.13
-                    surface.roughness = 0.48
-                    surface.specular = 0.20
+                    surface.baseColor.tint = NSColor(rgb: [0.41,0.68,0.97])
+                    surface.emissiveIntensity = 0.1
+                    surface.roughness = 0.33
+                    surface.specular = 0.27
                     coating = surface
                 }
                 if let coating {
@@ -409,11 +486,12 @@ private enum StreetError: Error {
             rim.position = [0,-0.019,side*0.764]
             court.addChild(rim)
         }
-        // Broaden the existing eight wheel contact shadows to cover the wet pavement.
-        if let shade = court.findEntity(named: "Table shade") {
-            shade.scale = [3.83,1,2.35]
-            shade.position.y = -0.753
-            shade.components.set(OpacityComponent(opacity: 0.85))
+        // The asphalt already has the table footprint. Stacking transparent
+        // shadow quads on the reflective plane creates depth-order holes.
+        if let shadows = court.findEntity(named: "Court Shadows") {
+            for layer in shadows.children where ["Table shade", "Foot contact", "Stand shade", "Court mat"].contains(layer.name) {
+                layer.isEnabled = false
+            }
         }
     }
 
@@ -425,6 +503,7 @@ private enum StreetError: Error {
     var audio: AudioPlaybackController?
 
     init(_ scene: Venue, _ path: URL) async throws {
+        assetDirectory = path
         root.addChild(motion)
         root.addChild(storefront)
         let files = (0..<3).flatMap { ["city\($0).bin","atlas\($0).jpg"] }
@@ -453,7 +532,14 @@ private enum StreetError: Error {
                 movers.append((b,entity))
             }
         }
-        for light in scene.lights.prefix(5) {
+        let sources: [Venue.Light] = isBaked ? [
+            .init(center: [3.02,1.87,-2.31], color: [1,0.33,0.07], intensity: 1220),
+            .init(center: [3.25,2.65,2.42], color: [0.02,0.92,0.85], intensity: 1150),
+            .init(center: [-1.48,2.31,-2.92], color: [1,0.42,0.19], intensity: 420),
+            .init(center: [-0.55,2.28,2.96], color: [0.05,0.65,1], intensity: 580),
+            .init(center: [0.15,4.67,0], color: [0.78,0.85,1], intensity: 360)
+        ] : Array(scene.lights.prefix(5))
+        for light in sources {
             let e = Entity()
             e.position = light.center
             e.components.set(PointLightComponent(color: NSColor(rgb: light.color),

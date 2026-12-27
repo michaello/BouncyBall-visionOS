@@ -17,8 +17,10 @@ enum Invalid: Error { case input, fallback, edit }
     static func main() async throws {
         let args = CommandLine.arguments
         let showcase = args.count == 4 && args[3] == "--showcase"
-        let film = args.count == 4 && args[3] == "--film"
-        let preview = film || showcase || (args.count == 4 && args[3] == "--preview")
+        let probe = args.count == 4 && args[3] == "--probe"
+        let cinema = args.count == 4 && args[3] == "--cinema"
+        let film = cinema || (args.count == 4 && args[3] == "--film")
+        let preview = probe || film || showcase || (args.count == 4 && args[3] == "--preview")
         guard args.count == 3 || preview else { throw Invalid.input }
         let run = URL(fileURLWithPath: args[1], isDirectory: true)
         let path = URL(fileURLWithPath: args[2], isDirectory: true)
@@ -29,6 +31,11 @@ enum Invalid: Error { case input, fallback, edit }
         }
         let decoder = JSONDecoder()
         let scene = try decoder.decode(Venue.self, from: Data(contentsOf: path.appendingPathComponent("scene.json")))
+        if probe {
+            let district = try await Street(scene, path)
+            try await Capture.lightProbe(district, into: path.appendingPathComponent("street-probe.png"))
+            return
+        }
         let frames = try Data(contentsOf: run.appendingPathComponent("rally.jsonl")).split(separator: 10).map {
             try decoder.decode(Frame.self, from: Data($0))
         }
@@ -54,7 +61,7 @@ enum Invalid: Error { case input, fallback, edit }
               let fill = game.rootEntity.findEntity(named: "Presentation Fill Light") else { throw Invalid.input }
         key.components[SpotLightComponent.self]?.intensity = 15000
         fill.components[DirectionalLightComponent.self]?.intensity = 1450
-        let target = try Capture()
+        let target = try Capture(width: cinema ? 3840 : 1920, height: cinema ? 2160 : 1080)
         target.renderer.entities.append(game.rootEntity)
         if #available(macOS 27.0, *) { target.renderer.audioListener = target.camera }
         var street: Street?
@@ -78,14 +85,16 @@ enum Invalid: Error { case input, fallback, edit }
                 for e in street!.lamps.dropFirst(2) { e.isEnabled = false }
             }
             if film, let street {
-                try await record(target, game, street, frames, path, run)
+                try await record(target, game, street, frames, path, run, cinema)
                 return
             }
             let angles: [Venue.View] = [
                 .init(id:"crosscourt",eye:[-3.2,1.33,1.54],target:[1.13,1.67,0.08],fov:49),
                 .init(id:"serve",eye:[-2.55,1.32,-0.51],target:[0.38,1.32,-0.04],fov:54),
                 .init(id:"alley",eye:[-4.36,1.18,0.86],target:[3,2.06,-0.22],fov:52),
-                .init(id:"corner",eye:[-2.55,1.63,-2.1],target:[0.73,1.55,-0.3],fov:58)
+                .init(id:"corner",eye:[-2.55,1.63,-2.1],target:[0.73,1.55,-0.3],fov:58),
+                .init(id:"repair",eye:[1.92,1.52,1.67],target:[4.12,1.46,4.25],fov:55),
+                .init(id:"stall",eye:[1.45,1.49,-1.51],target:[4.05,1.61,-4.38],fov:52)
             ]
             for view in (showcase ? angles : scene.cameras) {
                 target.camera.camera.fieldOfViewInDegrees = view.fov
@@ -152,17 +161,17 @@ enum Invalid: Error { case input, fallback, edit }
 
     // Native geometry, one uninterrupted camera move, every second tick of the actual rally.
     private static func record(_ capture: Capture, _ game: TableTennisSceneRenderer,
-                               _ street: Street, _ frames: [Frame], _ venue: URL, _ run: URL) async throws {
+                               _ street: Street, _ frames: [Frame], _ venue: URL, _ run: URL, _ cinema: Bool) async throws {
         let pipe = Pipe()
         let encoder = Process()
         encoder.executableURL = URL(fileURLWithPath: "/usr/bin/env")
         encoder.arguments = [
             "ffmpeg", "-hide_banner", "-loglevel", "error", "-y",
-            "-f", "rawvideo", "-pixel_format", "bgra", "-video_size", "1920x1080",
+            "-f", "rawvideo", "-pixel_format", "bgra", "-video_size", cinema ? "3840x2160" : "1920x1080",
             "-framerate", "60", "-i", "pipe:0", "-i", venue.appendingPathComponent("ambience.wav").path,
-            "-c:v", "libx264", "-threads", "4", "-crf", "16", "-preset", "fast", "-pix_fmt", "yuv420p",
+            "-c:v", "libx264", "-threads", "8", "-crf", "16", "-preset", "fast", "-pix_fmt", "yuv420p",
             "-c:a", "aac", "-b:a", "160k", "-movflags", "+faststart", "-t", "8",
-            run.appendingPathComponent("Mong-Kok.mp4").path
+            run.appendingPathComponent(cinema ? "Mong-Kok-4K.mp4" : "Mong-Kok.mp4").path
         ]
         encoder.standardInput = pipe
         try encoder.run()

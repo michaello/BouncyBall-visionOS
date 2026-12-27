@@ -54,6 +54,8 @@ report = dict(platform=platform.platform(), metric='sequential offscreen wall ms
 if (street/'city0.bin').exists():
     report['bakedAssets'] = {p.name:sha(p) for i in range(3)
                              for p in (street/f'city{i}.bin',street/f'atlas{i}.jpg')}
+    if (street/'puddles.png').exists(): report['reflectionMask'] = sha(street/'puddles.png')
+    if (street/'street-probe.png').exists(): report['lightingProbe'] = sha(street/'street-probe.png')
     report['storefrontEdit'] = 'Unavailable in single baked mesh'
 (out/'analysis.json').write_text(json.dumps(report,indent=2))
 print(len(trace),'samples',len(digests),'captures','projection error',max(errors),'px',phases)

@@ -23,6 +23,8 @@ done
 exe="$scratch/release/RallyCapture"
 assets=("$street/scene.json" "$street/ambience.wav")
 if [[ -f "$street/city0.bin" ]]; then
+    if [[ -f "$street/puddles.png" ]]; then assets+=("$street/puddles.png"); fi
+    if [[ -f "$street/street-probe.png" ]]; then assets+=("$street/street-probe.png"); fi
     for i in 0 1 2; do assets+=("$street/city$i.bin" "$street/atlas$i.jpg"); done
 else
     assets+=("$street/wet.png")
