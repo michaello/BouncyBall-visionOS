@@ -1,0 +1,175 @@
+{
+  "hk03": {
+    "realitykit": {
+      "images": {
+        "C-player-5.png": {
+          "coverage": 0.0,
+          "sha256": "4eb18a903982860135c344b77c9123c81acf07a32ad17fde1ff15507bf4654c5"
+        },
+        "C-player-30.png": {
+          "coverage": 1.0,
+          "sha256": "9712db506579bc493ea9fc25c54510229fcfa972f51028514197c08763b0a671"
+        },
+        "C-player-55.png": {
+          "coverage": 1.0,
+          "sha256": "d6ad8793da23c995c0d353e41d6185a567182dd8a716e952e09f933928262d9b"
+        },
+        "C-sideline-5.png": {
+          "coverage": 1.0,
+          "sha256": "4b540ae15b45c576bbd57fb5db8f2e079b8faeba42f1ed669c683c9d2ce91b17"
+        },
+        "C-sideline-30.png": {
+          "coverage": 1.0,
+          "sha256": "0e9b144b72cfae3dc9047d4185a4e6769fbcca499aa4cdfd523c80090b5dc7e1"
+        },
+        "C-sideline-55.png": {
+          "coverage": 1.0,
+          "sha256": "05804cfe218745761394ad380dee86cf28a8a5070af4b0ad800db967c275ad8d"
+        },
+        "C-low-5.png": {
+          "coverage": 1.0,
+          "sha256": "b8185df2dcf601358982660e44f677c933ba265abd6543f242de5f75daea33af"
+        },
+        "C-low-30.png": {
+          "coverage": 1.0,
+          "sha256": "560be463a2e8ddf1d9836f61742e03fccc356313212972621a34dc4fb7b8e844"
+        },
+        "C-low-55.png": {
+          "coverage": 1.0,
+          "sha256": "ef9e62ddf2a9ade046331bffc370672a2e941fa445b9aadac55759b17f034bcb"
+        }
+      },
+      "failed": [
+        "C-player-5.png"
+      ]
+    },
+    "unreal": {
+      "images": {
+        "C-player-5.png": {
+          "coverage": 0.2903,
+          "sha256": "da7d35df1df5a8adf7802f1467b14a5de9a45bdace0e778bf8b4d5fc1073dd0b"
+        },
+        "C-player-30.png": {
+          "coverage": 1.0,
+          "sha256": "0d54f34cf8177393d737613fbc8e357276d781aea13485f6c91574efe79e41da"
+        },
+        "C-player-55.png": {
+          "coverage": 1.0,
+          "sha256": "44cc7b8538c08073eac37c1ed4bdb2d8dacd59b121d17bb848dc17521e3a56d6"
+        },
+        "C-sideline-5.png": {
+          "coverage": 1.0,
+          "sha256": "30b173dec9300a860cfdbdfa3f0c05c2307b35bb76f2996a7123e1dd04a78b4c"
+        },
+        "C-sideline-30.png": {
+          "coverage": 1.0,
+          "sha256": "59b5de7a113aa105a4031cd153404da404a086decebf6c97d1ec20192b249bb8"
+        },
+        "C-sideline-55.png": {
+          "coverage": 1.0,
+          "sha256": "d81baa144d08e506a072c21d09c8fca2fe1bc808507f3201b6327e8095a4d38e"
+        },
+        "C-low-5.png": {
+          "coverage": 0.1186,
+          "sha256": "319bf122911f198b1b89cc0eedddbecf566e5da273852bf58c28fbfe51622d6f"
+        },
+        "C-low-30.png": {
+          "coverage": 1.0,
+          "sha256": "f9c896c0343e0e06ed82b746e1b3a347d532414222caf2eb763d2fe33825cd7e"
+        },
+        "C-low-55.png": {
+          "coverage": 1.0,
+          "sha256": "cd7f299f608c3cbae8784774be6a7c5b02f8f36b065b2d1ca0843b945432807d"
+        }
+      },
+      "failed": [
+        "C-player-5.png",
+        "C-low-5.png"
+      ]
+    }
+  },
+  "hk04": {
+    "realitykit": {
+      "images": {
+        "C-player-5.png": {
+          "coverage": 1.0,
+          "sha256": "180b1e43bd0c54bc5279f13e3847c8ff79327b734c57a30fb7c20a20aa7be859"
+        },
+        "C-player-30.png": {
+          "coverage": 1.0,
+          "sha256": "a671144103904811734ef3435ca48f9936c367ed3e6683fc54aa2221b4bda34b"
+        },
+        "C-player-55.png": {
+          "coverage": 1.0,
+          "sha256": "f720f8cb57110d854dc697ba0fdce40da8a926e6f1df3de880187af5b591d777"
+        },
+        "C-sideline-5.png": {
+          "coverage": 1.0,
+          "sha256": "b9ed42d37055639e4a8d0d1579b46a11ae0f237fea076b28c89a0206b5def2f5"
+        },
+        "C-sideline-30.png": {
+          "coverage": 1.0,
+          "sha256": "27625506a83f5d393985449ae9349af59de350334790e5a1e84c9ac782cf4c21"
+        },
+        "C-sideline-55.png": {
+          "coverage": 1.0,
+          "sha256": "1f6ca75528010dd7dd6ea4005c7f91741914e91ed18cb5d89cd3b3fdd5760181"
+        },
+        "C-low-5.png": {
+          "coverage": 1.0,
+          "sha256": "76d3e77ed1d36c1c4c5dc308ca1ba5f390c9df4793024412849d9e356b4b99b4"
+        },
+        "C-low-30.png": {
+          "coverage": 1.0,
+          "sha256": "89a2d8e97f0e5362eb6bdf7aba0520353d0a36adecff6f345197323d308b815e"
+        },
+        "C-low-55.png": {
+          "coverage": 1.0,
+          "sha256": "ab20a8f6b8002c391722fc93b8ad59697fdea023cbdc5357573f94893de8a97e"
+        }
+      },
+      "failed": []
+    },
+    "unreal": {
+      "images": {
+        "C-player-5.png": {
+          "coverage": 1.0,
+          "sha256": "4c068de1cad52f34040a1062c1227be3f8ffaf34c940f02987c1ca489b251947"
+        },
+        "C-player-30.png": {
+          "coverage": 1.0,
+          "sha256": "b386294407b37960fc2e4f07e3eaebf9f60140b134fc778557822c350571654a"
+        },
+        "C-player-55.png": {
+          "coverage": 1.0,
+          "sha256": "76575234f21a9a58a3f2893ee2367090539f354f4f5ff3bfee94598b6df9a555"
+        },
+        "C-sideline-5.png": {
+          "coverage": 1.0,
+          "sha256": "2cd3f0671fbb38a034a654efb9cded8651d1c5c4bf7f992689af37d9fe8cb76a"
+        },
+        "C-sideline-30.png": {
+          "coverage": 1.0,
+          "sha256": "993e4b1bd186b644dee5596ef8f468a72fd821dbe9f34bdd455bb47962a3020a"
+        },
+        "C-sideline-55.png": {
+          "coverage": 1.0,
+          "sha256": "5376587cb7c27e649eff70affbe25cc64a3a64ef0a372d67b077a9ceba891c2e"
+        },
+        "C-low-5.png": {
+          "coverage": 1.0,
+          "sha256": "c5ca51413846f561fadb3df3db245f351076ea977f172e89bec276e239359620"
+        },
+        "C-low-30.png": {
+          "coverage": 1.0,
+          "sha256": "86fbbb7cc77e7434fac6b6716ede4674936524369f4fb275ad484bf7c0b0c030"
+        },
+        "C-low-55.png": {
+          "coverage": 1.0,
+          "sha256": "15b1127d6ce66eb9bba85753d410861cbc9ff38c4cc82c59d56ef2962b0a2995"
+        }
+      },
+      "failed": []
+    }
+  }
+}
