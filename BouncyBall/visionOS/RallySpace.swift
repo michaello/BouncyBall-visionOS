@@ -12,6 +12,10 @@ final class RallyCourt {
     var immersive = ProcessInfo.processInfo.arguments.contains("-street")
     let trial = ProcessInfo.processInfo.arguments.contains("-rally-test")
     @ObservationIgnored var venue: Street?
+    #if HK_MARKET
+    @ObservationIgnored private var updateMarket: ((Float) -> Void)?
+    @ObservationIgnored private var marketTracker: WorldTrackingProvider?
+    #endif
     private var trialHits = 0
     private var settled = false
     var mode = Mode.wall
@@ -44,7 +48,12 @@ final class RallyCourt {
             do {
                 let folder = Bundle.main.bundleURL
                 let data = try Data(contentsOf: folder.appendingPathComponent("scene.json"))
-                let street = try await Street(JSONDecoder().decode(Venue.self, from: data), folder)
+                let spec = try JSONDecoder().decode(Venue.self, from: data)
+                #if HK_MARKET && !targetEnvironment(simulator)
+                let street = try await makeStreet(spec, folder)
+                #else
+                let street = try await Street(spec, folder)
+                #endif
                 street.root.position = [0,0,-1.89]
                 street.root.orientation = placement.rotation
                 street.apply(0)
@@ -80,6 +89,39 @@ final class RallyCourt {
             start()
         }
     }
+
+    #if HK_MARKET && !targetEnvironment(simulator)
+    private func makeStreet(_ spec: Venue, _ folder: URL) async throws -> Street {
+        if #available(visionOS 27, *), ProcessInfo.processInfo.arguments.contains("-market") {
+            do {
+                let base = folder.appendingPathComponent("TempleStreet.bundle")
+                let market = try await MarketStage(base, stage: 9, shaders: base)
+                let street = try await Street(spec, folder, market: true)
+                street.root.addChild(market.root)
+                let initial = SIMD3<Float>(-1.89,1.59,0)
+                _ = try market.update(eye: initial, time: 0)
+                var last: Float = -1
+                updateMarket = { [weak self, weak street] time in
+                    guard let self, let street, time < last || time-last >= 1/60 else { return }
+                    last = time
+                    var eye = initial
+                    if let tracker = self.marketTracker, tracker.state == .running,
+                       let anchor = tracker.queryDeviceAnchor(atTimestamp: self.now) {
+                        let p = anchor.originFromAnchorTransform.columns.3
+                        eye = street.root.convert(position: [p.x,p.y,p.z], from: nil)
+                    }
+                    do { _ = try market.update(eye: eye, time: time) }
+                    catch {
+                        print("Market reflection update stopped",error)
+                        self.updateMarket = nil
+                    }
+                }
+                return street
+            } catch { print("Market unavailable, using baked street",error) }
+        }
+        return try await Street(spec, folder)
+    }
+    #endif
 
     func place() {
         scene?.rootEntity.transform = Transform(scale:.init(repeating:placement.scale),
@@ -139,7 +181,11 @@ final class RallyCourt {
             let t = now
             bank += min(t-last,0.1)
             last = t
-            venue?.apply(Float(t.truncatingRemainder(dividingBy: 600)))
+            let atmosphereTime = Float(t.truncatingRemainder(dividingBy: 600))
+            venue?.apply(atmosphereTime)
+            #if HK_MARKET
+            updateMarket?(atmosphereTime)
+            #endif
             while bank >= 1.0/120 {
                 bank -= 1.0/120
                 if let practice {
@@ -162,6 +208,10 @@ final class RallyCourt {
     func leave() {
         venue?.audio?.stop()
         venue = nil
+        #if HK_MARKET
+        updateMarket = nil
+        marketTracker = nil
+        #endif
         monitorUpdate?.cancel()
         monitorUpdate = nil
         stop()
@@ -219,7 +269,21 @@ final class RallyCourt {
         guard HandTrackingProvider.isSupported,
               await session.requestAuthorization(for:[.handTracking])[.handTracking] == .allowed else { return }
         let hands = HandTrackingProvider()
+        #if HK_MARKET && !targetEnvironment(simulator)
+        if ProcessInfo.processInfo.arguments.contains("-market"), WorldTrackingProvider.isSupported {
+            let tracker=WorldTrackingProvider()
+            do {
+                try await session.run([hands,tracker])
+                marketTracker=tracker
+            } catch {
+                do { try await session.run([hands]) } catch { return }
+            }
+        } else {
+            do { try await session.run([hands]) } catch { return }
+        }
+        #else
         do { try await session.run([hands]) } catch { return }
+        #endif
         hand = true
         practice?.setHandAccess(true)
         for await event in hands.anchorUpdates {

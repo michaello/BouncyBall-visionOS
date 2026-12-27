@@ -1,0 +1,5 @@
+Hong Kong - Temple Street Night Market by Tommy Lahitte (@tommyl)
+https://superspl.at/scene/c0c28787
+Licensed under CC BY 4.0 https://creativecommons.org/licenses/by/4.0/
+Changes for this experiment include conversion to degree-zero Gaussian coefficients, geometry and floor edits, night grading, additional light splats, shop signs and wet street layers.
+Road surface uses Poly Haven asphalt_02 by Rob Tuytel, CC0. https://polyhaven.com/a/asphalt_02

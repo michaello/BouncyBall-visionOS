@@ -1,0 +1,839 @@
+{
+  "physics": "b3c59bb012c85e437e9a470e1adfdf076c80bb9cb84d049874a93d91e7888f21",
+  "cases": "7ff134d1d5737da941db625c1a4bc954aee6e4f2889e09e7021c0fbd9af9c749",
+  "timing": "M2 Max 1920x1080 macOS offscreen. One view. Not headset FPS.",
+  "runs": {
+    "hk04": {
+      "clear": 459,
+      "fixed": 9,
+      "weak": [
+        [
+          "leftLean",
+          2111
+        ],
+        [
+          "leftLean",
+          3251
+        ],
+        [
+          "leftLean",
+          4391
+        ],
+        [
+          "leftLean",
+          5531
+        ],
+        [
+          "player",
+          780
+        ],
+        [
+          "player",
+          1920
+        ],
+        [
+          "player",
+          2880
+        ],
+        [
+          "player",
+          3060
+        ],
+        [
+          "player",
+          4020
+        ],
+        [
+          "player",
+          4200
+        ],
+        [
+          "player",
+          5160
+        ],
+        [
+          "player",
+          6300
+        ],
+        [
+          "player",
+          6990
+        ],
+        [
+          "rightLean",
+          217
+        ],
+        [
+          "rightLean",
+          1357
+        ],
+        [
+          "rightLean",
+          2497
+        ],
+        [
+          "rightLean",
+          2797
+        ],
+        [
+          "rightLean",
+          3637
+        ],
+        [
+          "rightLean",
+          3937
+        ],
+        [
+          "rightLean",
+          5077
+        ],
+        [
+          "rightLean",
+          6997
+        ]
+      ],
+      "render_ms": [
+        4.847,
+        8.668
+      ],
+      "end_to_end_ms": [
+        5.497,
+        10.545
+      ],
+      "metal_ms": [
+        0.0,
+        0.0
+      ],
+      "max_metal_MiB": 622.4,
+      "stereo": {
+        "matched": 61,
+        "median_dx": 9,
+        "vertical_within_1px": 0.8525
+      },
+      "white_road": 0.0,
+      "reentry_mae": 0.0,
+      "quality_events": [],
+      "frames": {
+        "corner-3600.png": "e0b8615062ece64efad251ad55e0217075b5e74065ff525628a178f4c235e111",
+        "corner-600.png": "df6290a448e4cf17cdb0edb819c26186100290fabee4811f79de99101a11821d",
+        "corner-6600.png": "a870dd61f3526a636a4902b93d25524058ddd12ba0a2ee9f99bed08d1c19cebe",
+        "corner.png": "5ba15b3c25d8fe9dded6b2d82dcbdf15eb9f078d5a46539bc50ff8d7e70dceaf",
+        "front.png": "180b1e43bd0c54bc5279f13e3847c8ff79327b734c57a30fb7c20a20aa7be859",
+        "high.png": "0ad019544c6301d91663ffc4d1cb16f42a5526917f10f1c04f8f616f2f30af9a",
+        "lean.png": "5e98602c19785e8133558df18f974112d9968f49ae5ba852694be493b42d4df1",
+        "left.png": "ed8e7f7cc6691ebbe15a3d7f7c46a31b08b22298fbbdbdebb1ea5e950d71093b",
+        "low-3600.png": "89a2d8e97f0e5362eb6bdf7aba0520353d0a36adecff6f345197323d308b815e",
+        "low-600.png": "76d3e77ed1d36c1c4c5dc308ca1ba5f390c9df4793024412849d9e356b4b99b4",
+        "low-6600.png": "1f746d213e0e903f549a05c879273c8dc919093050630666052199820fa7aa56",
+        "low.png": "a9c914ef5e50053a62956b7e3e581f4557d52537e24f4ea8f8554f6794bf0633",
+        "player-3600.png": "0de9ea7bb2491bd59cddd46e00347a303c32dc13faf2a8351ac043df8e78fc7a",
+        "player-600.png": "e55522ef13cebf9c50979b4a2d852e9416d7c6d36c85f8bc0b5aeb463949649a",
+        "player-6600.png": "19d92023a2166ba6254ac8e269dc01723bc4c5dee8772c2470ec3aa4e3660d27",
+        "repair-3600.png": "6298566de2ebaa598c1db04329e4f22c85a760dc72391a152d96df99924031d4",
+        "repair-600.png": "8ef9396c65f9c2a91b1f98cfe44aad7e441d8d428ab780ee97da263087710942",
+        "repair-6600.png": "6b423329a79be1c2eaaf438bd03e1fa7ec4fc66abd6e4a7b95dede06fa31faa3",
+        "return.png": "180b1e43bd0c54bc5279f13e3847c8ff79327b734c57a30fb7c20a20aa7be859",
+        "right.png": "781d63cb0e3b42283fbb53b37ce1b78feef76138e089218c7a852cdd166c82bb",
+        "sideline-3600.png": "27625506a83f5d393985449ae9349af59de350334790e5a1e84c9ac782cf4c21",
+        "sideline-600.png": "cd19bb7d119b240fc5d3891337581caefdc48bc93d5889d3e030bcc62de596ce",
+        "sideline-6600.png": "1f6ca75528010dd7dd6ea4005c7f91741914e91ed18cb5d89cd3b3fdd5760181",
+        "stall-3600.png": "dab54b3cf13ebe6eab6a59abbb04bc757681e858b6423afc0fdd89b0b3fd1d52",
+        "stall-600.png": "c2ef150404b7d23e571d8f7c40772da236b9d4405b761c1dc8506af9a10ffd66",
+        "stall-6600.png": "989b9b011b53a3c152b2639339fb64066c862a36aac7b8ada7d1a1746befc36f"
+      },
+      "stereo_gate": false,
+      "playability_gate": true
+    },
+    "hk05": {
+      "clear": 462,
+      "fixed": 6,
+      "weak": [
+        [
+          "leftLean",
+          2111
+        ],
+        [
+          "leftLean",
+          3251
+        ],
+        [
+          "leftLean",
+          4391
+        ],
+        [
+          "leftLean",
+          5531
+        ],
+        [
+          "player",
+          780
+        ],
+        [
+          "player",
+          1920
+        ],
+        [
+          "player",
+          2880
+        ],
+        [
+          "player",
+          3060
+        ],
+        [
+          "player",
+          4020
+        ],
+        [
+          "player",
+          4200
+        ],
+        [
+          "player",
+          5160
+        ],
+        [
+          "player",
+          6300
+        ],
+        [
+          "player",
+          6990
+        ],
+        [
+          "rightLean",
+          217
+        ],
+        [
+          "rightLean",
+          1357
+        ],
+        [
+          "rightLean",
+          2497
+        ],
+        [
+          "rightLean",
+          3637
+        ],
+        [
+          "rightLean",
+          6997
+        ]
+      ],
+      "render_ms": [
+        7.372,
+        10.47
+      ],
+      "end_to_end_ms": [
+        7.461,
+        10.562
+      ],
+      "metal_ms": [
+        0.0,
+        0.0
+      ],
+      "max_metal_MiB": 571.8,
+      "stereo": {
+        "matched": 76,
+        "median_dx": 10.0,
+        "vertical_within_1px": 0.9737
+      },
+      "white_road": 0.0,
+      "reentry_mae": 0.0,
+      "quality_events": [],
+      "frames": {
+        "corner-3600.png": "5df0beeda192781722687efc95502a2bb3df1d78c57f5f554aade8c0d4b8b778",
+        "corner-600.png": "ef139d9b2cdc38409a80981520157fdfd6f63b344b21426f38d9507cece5128b",
+        "corner-6600.png": "66864818871a2e5603cbe223c4d7dfc50b4fd59c0178154ee3adcf5459dbf45d",
+        "corner.png": "301a154b8006c4b35df43ac517d5d159ecd150e259ad37971f324482c43bab7b",
+        "front.png": "eaf7dcbb987af934b6757560b9fdd7e89da5a243d35a52eae2788fdc29b13fe1",
+        "high.png": "9ca922d9b07f1bd6c89dcd031e8d785c85ba83998933153341f722949228cad9",
+        "lean.png": "95a964f2a1bb60b33beab0511eb38295375406d3540f43614124b1aaa2f83a73",
+        "left.png": "7c813a26e78530da338e3de5b7420c9a84359fb7be2ddd12f1b99c2bfe77d87b",
+        "low-3600.png": "aff5cdc894e3574ba540ee880dfce7f85d045aef69b00b0031eb25ffea9e3e66",
+        "low-600.png": "bba0cd31ffbec824c3a0908000051099e81b7f4806a2ce14f2dd209ede95e4d0",
+        "low-6600.png": "4e24ddd4c5d5e512beb451a37c313e25db42e5433dd4831c399ba5de5d8f611f",
+        "low.png": "b0b3b66a9908fc3354e9e4d69d681332c7351b7f00f293b6b07dd585c33dbbe6",
+        "off.png": "9f481b76497b68f9ee1c4801eb693e4eddef950d2ed08a1c6ab0da663ac1d1fc",
+        "player-3600.png": "7934a526c16fce97e75ade25d0efa7ae0a2c331df15d10e23a044935fc2dbeae",
+        "player-600.png": "eaf7dcbb987af934b6757560b9fdd7e89da5a243d35a52eae2788fdc29b13fe1",
+        "player-6600.png": "00c77418d6b0efd72139dcc63cf0c17650198bbb26663226c49c7df6a6931dab",
+        "repair-3600.png": "435506c27b6b772328bfdfd697ef8de7bb081a5ab792b702e8b3d67eb6d2d063",
+        "repair-600.png": "435506c27b6b772328bfdfd697ef8de7bb081a5ab792b702e8b3d67eb6d2d063",
+        "repair-6600.png": "435506c27b6b772328bfdfd697ef8de7bb081a5ab792b702e8b3d67eb6d2d063",
+        "return.png": "eaf7dcbb987af934b6757560b9fdd7e89da5a243d35a52eae2788fdc29b13fe1",
+        "right.png": "728577c400f5018621bcb8557b9daed8eaac3a4052c4636225948a186bbdeb90",
+        "sideline-3600.png": "e689169a6086f71c721806a6d9e0ff7622707a6e1f00dc0fcd54c84bc4e7da68",
+        "sideline-600.png": "968a3dedd75314aee993d180dcd7e5fac2df810161d94c0105d49185cafa09e0",
+        "sideline-6600.png": "892cbde95d733c76e6145079626c98927b3d66e1b5636f4bab8e38d72df779b6",
+        "stall-3600.png": "39731920531c64053324ff291fae4a4b82fa1a518e11256eb4c084a7098d0622",
+        "stall-600.png": "39731920531c64053324ff291fae4a4b82fa1a518e11256eb4c084a7098d0622",
+        "stall-6600.png": "39731920531c64053324ff291fae4a4b82fa1a518e11256eb4c084a7098d0622"
+      },
+      "splat_off_mae": 87.3491,
+      "stereo_gate": true,
+      "playability_gate": false
+    },
+    "hk06": {
+      "clear": 462,
+      "fixed": 9,
+      "weak": [
+        [
+          "leftLean",
+          2111
+        ],
+        [
+          "leftLean",
+          3251
+        ],
+        [
+          "leftLean",
+          4391
+        ],
+        [
+          "leftLean",
+          5531
+        ],
+        [
+          "player",
+          780
+        ],
+        [
+          "player",
+          1920
+        ],
+        [
+          "player",
+          2880
+        ],
+        [
+          "player",
+          3060
+        ],
+        [
+          "player",
+          4020
+        ],
+        [
+          "player",
+          4200
+        ],
+        [
+          "player",
+          5160
+        ],
+        [
+          "player",
+          6300
+        ],
+        [
+          "player",
+          6990
+        ],
+        [
+          "rightLean",
+          217
+        ],
+        [
+          "rightLean",
+          1357
+        ],
+        [
+          "rightLean",
+          2497
+        ],
+        [
+          "rightLean",
+          3637
+        ],
+        [
+          "rightLean",
+          6997
+        ]
+      ],
+      "render_ms": [
+        7.983,
+        11.321
+      ],
+      "end_to_end_ms": [
+        8.075,
+        11.563
+      ],
+      "metal_ms": [
+        0.0,
+        0.0
+      ],
+      "max_metal_MiB": 596.4,
+      "stereo": {
+        "matched": 79,
+        "median_dx": 10,
+        "vertical_within_1px": 0.9747
+      },
+      "white_road": 0.0,
+      "reentry_mae": 0.0,
+      "quality_events": [],
+      "frames": {
+        "corner-3600.png": "c42533592b2d9ff71d4133c10e2d586d029e82521706d282df6ff7f987eed4e7",
+        "corner-600.png": "38c42d25cc9d43ce4cb2c508088893dc8b87ab0e209ca84c6a25617a67b55f6b",
+        "corner-6600.png": "82618b0407a8f3634358f2269ca7886b4d8f8cc4c687330c5cc606fdadc99a90",
+        "corner.png": "196678fd28780eb7d0f4ba5f51df616371fcbc50a10462ee73f5448b7af50fc9",
+        "front.png": "fa073f63206cadeb20e4da3b041f344681da7e9a12ba95812ce298e23464446c",
+        "high.png": "7a5f77b3e60bf252d5a72e7c6bc76a7bf222c4aef00d5991704456878a1bb8db",
+        "lean.png": "67a96f484793578422ba1af3a849e43329e841ba73fd8dd4165c9e9d8ae20167",
+        "left.png": "380fee339e6d4a6038f0940de4a50d9712757088d72cd3fc41c4f5e1aabb33ae",
+        "low-3600.png": "30e6bfbb0e01a6f0780bf84bc09b9de1628929e864f54ff7a57160cfea59c704",
+        "low-600.png": "16c2e42d1eb8ced1882c0918de4a5cf1055a93a241a9e3238babd0156c9ae7c4",
+        "low-6600.png": "1d730ecb00e270aabb918c8138943b9bac4316c9546c18b65a4e3ad440bb0105",
+        "low.png": "b1bb0c0952de784aa6f0dd8265ee9883852ad03d9448822112c9877787bc2b6d",
+        "off.png": "d27a76d8773c4670c4b9c3e9ae1cea7f16ef9bc91ecadb9ed41432d68ad4ea5d",
+        "player-3600.png": "6c8a7e6a5d5d639e6a0e8078fde27b6cc83e51927f880121319622451fa6d2bc",
+        "player-600.png": "fa073f63206cadeb20e4da3b041f344681da7e9a12ba95812ce298e23464446c",
+        "player-6600.png": "0df7d95b10a6a8521edfbe53613e13435fd2dfcb9b0692b748fd29ffcaea5abc",
+        "repair-3600.png": "98aaf37d8cf9b1b0722b3d25419f5adb56b8d277f75a5dc295eda80e08aba2af",
+        "repair-600.png": "98aaf37d8cf9b1b0722b3d25419f5adb56b8d277f75a5dc295eda80e08aba2af",
+        "repair-6600.png": "98aaf37d8cf9b1b0722b3d25419f5adb56b8d277f75a5dc295eda80e08aba2af",
+        "return.png": "fa073f63206cadeb20e4da3b041f344681da7e9a12ba95812ce298e23464446c",
+        "right.png": "33b5935b0ad299abef42242c70ce6a566c0651fb2c0489bba9a7abd2902106e9",
+        "sideline-3600.png": "14340672bd2e5a92959aecb93b4762ea3c1be38fed1f8ea0d696f305fcfb4497",
+        "sideline-600.png": "1ee1bb8968758b97b79918011b1f30d8c80a2788b3c1490d4bcfe716dd7c9a01",
+        "sideline-6600.png": "390d241e558298092f9d6ba6888a7eaece553a19622262ea148cfb1a2295b191",
+        "stall-3600.png": "75276841cab12f2e0e2615849028cb8bf943beb13c655e07800c4879f2369495",
+        "stall-600.png": "75276841cab12f2e0e2615849028cb8bf943beb13c655e07800c4879f2369495",
+        "stall-6600.png": "75276841cab12f2e0e2615849028cb8bf943beb13c655e07800c4879f2369495"
+      },
+      "splat_off_mae": 87.8856,
+      "road_delta": 45.1756,
+      "stereo_gate": true,
+      "playability_gate": true
+    },
+    "hk07": {
+      "clear": 462,
+      "fixed": 9,
+      "weak": [
+        [
+          "leftLean",
+          2111
+        ],
+        [
+          "leftLean",
+          3251
+        ],
+        [
+          "leftLean",
+          4391
+        ],
+        [
+          "leftLean",
+          5531
+        ],
+        [
+          "player",
+          780
+        ],
+        [
+          "player",
+          1920
+        ],
+        [
+          "player",
+          2880
+        ],
+        [
+          "player",
+          3060
+        ],
+        [
+          "player",
+          4020
+        ],
+        [
+          "player",
+          4200
+        ],
+        [
+          "player",
+          5160
+        ],
+        [
+          "player",
+          6300
+        ],
+        [
+          "player",
+          6990
+        ],
+        [
+          "rightLean",
+          217
+        ],
+        [
+          "rightLean",
+          1357
+        ],
+        [
+          "rightLean",
+          2497
+        ],
+        [
+          "rightLean",
+          3637
+        ],
+        [
+          "rightLean",
+          6997
+        ]
+      ],
+      "render_ms": [
+        7.361,
+        10.899
+      ],
+      "end_to_end_ms": [
+        7.477,
+        11.015
+      ],
+      "metal_ms": [
+        0.0,
+        0.0
+      ],
+      "max_metal_MiB": 596.4,
+      "stereo": {
+        "matched": 79,
+        "median_dx": 10,
+        "vertical_within_1px": 0.9747
+      },
+      "white_road": 0.0,
+      "reentry_mae": 0.0,
+      "quality_events": [],
+      "frames": {
+        "corner-3600.png": "3f364b13cb8b442e57f5041ea0806e9dc510038fbe4a01e9ee13cec47d9fec16",
+        "corner-600.png": "ac681d4b5851ce7227e9e17e869b608d4a3c46973563a61461cc90531faac4fa",
+        "corner-6600.png": "14f20f3a9b1444c5558ee0e05915be60280e9c95be60185fa6ee8853adc776fe",
+        "corner.png": "95b84ae298f05dbb168473965bd9fae522227547558db6a1e304299139d4a663",
+        "front.png": "c8fca743ea2bc0bda074705fa6cbf041dfdc5bb9e42c2142e7a11ab7b782c253",
+        "high.png": "d2975626e2d5c9ef0c6c1b1c0b19458cc54231d2e1490dfd0a4e9fc45601f95e",
+        "lean.png": "56291a86bd7ad548fe31dc9dea9bf8d42367a0b4a2783b205f8f66189ade0190",
+        "left.png": "fb6b72daed6a004133086c9e1cf3863978221116be3fc5d5027b59c2d501c847",
+        "low-3600.png": "97317d09c045b9f095589bafc2916fcb719de496220517cc596f1ac18854e06c",
+        "low-600.png": "2d7a0528a758bb9680178cc52fa9c71b35ae1da12acf79f7094381534f345e89",
+        "low-6600.png": "b6e6cc584b9e0486e131a1e03ddeb3ce33c15b5201e92eda4b4306e080dd9779",
+        "low.png": "579335eb851cba437ba9472707cb2ed4ff6f8c4055fc5e8b7f45a33399f3905c",
+        "off.png": "2ca29c66a42c490b0faf97d4d350fac7264e9a7b97dcea815f79fa77887e228b",
+        "player-3600.png": "c079368fc69778012d3b2bbc690fe66bd91dafbfe93321c71bba8e8e2ad70631",
+        "player-600.png": "c8fca743ea2bc0bda074705fa6cbf041dfdc5bb9e42c2142e7a11ab7b782c253",
+        "player-6600.png": "b3eb898819d08aec1227e0047079693e6d4a7196a50402c1ab024baa3c939535",
+        "repair-3600.png": "885d568cd776e0f76657463d0b8271f1492a8e5d4489a992833b40f6af75ebb1",
+        "repair-600.png": "885d568cd776e0f76657463d0b8271f1492a8e5d4489a992833b40f6af75ebb1",
+        "repair-6600.png": "885d568cd776e0f76657463d0b8271f1492a8e5d4489a992833b40f6af75ebb1",
+        "return.png": "c8fca743ea2bc0bda074705fa6cbf041dfdc5bb9e42c2142e7a11ab7b782c253",
+        "right.png": "338bb350c67441b6274337761ffcad07b313020c7b78ba98dbdf1e77244ecec6",
+        "sideline-3600.png": "d5813e189878592fd30a41efe7812a1396fad3709459d7b1dc44a741ad030333",
+        "sideline-600.png": "09c38f2abf89fa58410dad4a5f84615d90cab6132bdad6803c8f57925b81a904",
+        "sideline-6600.png": "6c576ed4d62792576610d11ec9add405d5e4f333f8074f48e262c2d85753440a",
+        "stall-3600.png": "75276841cab12f2e0e2615849028cb8bf943beb13c655e07800c4879f2369495",
+        "stall-600.png": "75276841cab12f2e0e2615849028cb8bf943beb13c655e07800c4879f2369495",
+        "stall-6600.png": "75276841cab12f2e0e2615849028cb8bf943beb13c655e07800c4879f2369495"
+      },
+      "splat_off_mae": 87.8856,
+      "road_delta": 0.6322,
+      "stereo_gate": true,
+      "playability_gate": true
+    },
+    "hk08": {
+      "clear": 462,
+      "fixed": 9,
+      "weak": [
+        [
+          "leftLean",
+          2111
+        ],
+        [
+          "leftLean",
+          3251
+        ],
+        [
+          "leftLean",
+          4391
+        ],
+        [
+          "leftLean",
+          5531
+        ],
+        [
+          "player",
+          780
+        ],
+        [
+          "player",
+          1920
+        ],
+        [
+          "player",
+          2880
+        ],
+        [
+          "player",
+          3060
+        ],
+        [
+          "player",
+          4020
+        ],
+        [
+          "player",
+          4200
+        ],
+        [
+          "player",
+          5160
+        ],
+        [
+          "player",
+          6300
+        ],
+        [
+          "player",
+          6990
+        ],
+        [
+          "rightLean",
+          217
+        ],
+        [
+          "rightLean",
+          1357
+        ],
+        [
+          "rightLean",
+          2497
+        ],
+        [
+          "rightLean",
+          3637
+        ],
+        [
+          "rightLean",
+          6997
+        ]
+      ],
+      "render_ms": [
+        6.968,
+        9.573
+      ],
+      "end_to_end_ms": [
+        8.257,
+        10.667
+      ],
+      "metal_ms": [
+        0.208,
+        0.321
+      ],
+      "max_metal_MiB": 604.5,
+      "stereo": {
+        "matched": 84,
+        "median_dx": 11.0,
+        "vertical_within_1px": 0.9524
+      },
+      "white_road": 0.0,
+      "reentry_mae": 0.0,
+      "quality_events": [],
+      "frames": {
+        "corner-3600.png": "94624741c28f6ac2ffaf1d0abce6753ddaeffbf7c74d19fdb5386b4a34acf272",
+        "corner-600.png": "56e2f92823b78b462ddf7c11ffff7b8d5f8b87049ceefd4162831c38ea48f4a9",
+        "corner-6600.png": "06ad61fa40413c47841ce71598f6595305f426a4950ae546044e5235e96f323d",
+        "corner.png": "a0682ef55aaf3eba7b8c27a6f38f52c4091f64b3833c2fa78ef1068668472b85",
+        "front.png": "e1bb4602452f33b933c99747877fbd0274cdaa371aa74bd6b2baeeededbf7ac4",
+        "high.png": "dd91f04ce4e42baf67955bc17725aa7808da58e126e9e7afd3fc07a01ec1be33",
+        "lean.png": "15804f3668357f75b1484eb6d0b78259ec2774e35d2de384f7bee6b1ce990a7d",
+        "left.png": "982543c8761a3613374e096e65482ba899413e1ebd05dbe0a0e57ecfebfb9615",
+        "low-3600.png": "3661036e97fc1f1389ccb1c864f1c9179d53d517379b222258afed2c2c604868",
+        "low-600.png": "38a25eac04f55ece28666c847ac10374e0a1596bb5e7134916a7fc8e98335b7f",
+        "low-6600.png": "a4f515a0e3bdad21ff0001051124a7d99dc6127d840dec1e0c286657d56175dd",
+        "low.png": "de24670bb0ce7c2526d0a4d76f05b7a7780ac596e11e38d6b6284c580c943dee",
+        "off.png": "d8cb98c81e64ddb63b468dc9e7b07bedbd20750fdaf8e154e2fe1f79a5d6b51a",
+        "player-3600.png": "af579a55c0468a47051c3d343d10ea8c0da065a7af94e501bc2a6e23e93aa366",
+        "player-600.png": "e1bb4602452f33b933c99747877fbd0274cdaa371aa74bd6b2baeeededbf7ac4",
+        "player-6600.png": "1aa72bced35cc2b70a647fcc42c8006bfdd7cd3e7e9c9116b1ac4349471e19c8",
+        "repair-3600.png": "885d568cd776e0f76657463d0b8271f1492a8e5d4489a992833b40f6af75ebb1",
+        "repair-600.png": "885d568cd776e0f76657463d0b8271f1492a8e5d4489a992833b40f6af75ebb1",
+        "repair-6600.png": "885d568cd776e0f76657463d0b8271f1492a8e5d4489a992833b40f6af75ebb1",
+        "return.png": "e1bb4602452f33b933c99747877fbd0274cdaa371aa74bd6b2baeeededbf7ac4",
+        "right.png": "35436102865c98dd8b17f654abc9936c40b985d4006811b52d0d2e1e7903636c",
+        "sideline-3600.png": "2b8f37c71a94d68adb4eb3ca86653c3f675b7cb427aa71cdd737da07437569d4",
+        "sideline-600.png": "1d0317a34b184aaf5c48956db86e4f904ffead8a6b238cd5eec4fcd4e8ca61d7",
+        "sideline-6600.png": "64400952b6a03c35a9fcb47d5dbebfc50e1c79094a4b443ee50b712948704d2f",
+        "stall-3600.png": "75276841cab12f2e0e2615849028cb8bf943beb13c655e07800c4879f2369495",
+        "stall-600.png": "75276841cab12f2e0e2615849028cb8bf943beb13c655e07800c4879f2369495",
+        "stall-6600.png": "75276841cab12f2e0e2615849028cb8bf943beb13c655e07800c4879f2369495"
+      },
+      "splat_off_mae": 87.8856,
+      "road_delta": 13.9637,
+      "stereo_gate": true,
+      "playability_gate": true
+    },
+    "hk09": {
+      "clear": 462,
+      "fixed": 9,
+      "weak": [
+        [
+          "leftLean",
+          2111
+        ],
+        [
+          "leftLean",
+          3251
+        ],
+        [
+          "leftLean",
+          4391
+        ],
+        [
+          "leftLean",
+          5531
+        ],
+        [
+          "player",
+          780
+        ],
+        [
+          "player",
+          1920
+        ],
+        [
+          "player",
+          2880
+        ],
+        [
+          "player",
+          3060
+        ],
+        [
+          "player",
+          4020
+        ],
+        [
+          "player",
+          4200
+        ],
+        [
+          "player",
+          5160
+        ],
+        [
+          "player",
+          6300
+        ],
+        [
+          "player",
+          6990
+        ],
+        [
+          "rightLean",
+          217
+        ],
+        [
+          "rightLean",
+          1357
+        ],
+        [
+          "rightLean",
+          2497
+        ],
+        [
+          "rightLean",
+          3637
+        ],
+        [
+          "rightLean",
+          6997
+        ]
+      ],
+      "render_ms": [
+        8.754,
+        12.892
+      ],
+      "end_to_end_ms": [
+        10.22,
+        14.464
+      ],
+      "metal_ms": [
+        0.206,
+        0.253
+      ],
+      "max_metal_MiB": 612.7,
+      "stereo": {
+        "matched": 64,
+        "median_dx": 14.0,
+        "vertical_within_1px": 0.9531
+      },
+      "white_road": 0.0,
+      "reentry_mae": 0.0,
+      "quality_events": [],
+      "frames": {
+        "corner-3600.png": "14cdc2c79633b367f41f3ca99dc67a1201ff237d65cc594752dc8d43c027dc5a",
+        "corner-600.png": "89858b6c0fa66d4d3dcca98667997d1cfbafecfb504743f7f0d507fe1ec4c27d",
+        "corner-6600.png": "9d3dd905dd4cef7a860558c4eb1be47d39325773f386903da13305a582368dc6",
+        "corner.png": "197445cbb22eb2ffc45efddcd4ba84d7651f768b64b4ab6bae239872bde7f638",
+        "front.png": "a35692b266196444390400f65e720df8c27fe8d6510af9d8fc47de579b56de51",
+        "high.png": "d73f654b8a51df2e69a47fec864d0b5b8f2e42e596851f8deed0a2ea37bbe20e",
+        "lean.png": "cda5b04fa74888bdb9bf6cbe85c0e5d1fbe4961381dd3b199f93aed665c4f4d5",
+        "left.png": "b5942b65266ecd6c3bea71a983a53921286e22b20de3aafda3570a82cb44fd32",
+        "low-3600.png": "76fd7b775cb29b65c2809b2be608b4e96601390102d2cb47da4e1cd8a0cc8559",
+        "low-600.png": "aa3fcf90597fad385bf02b529e42d6918f179c162c97c8be70e869ee9b01f63c",
+        "low-6600.png": "34609e9a7ecd26382dd0fe8943685d3f519e12488e579570a5d10e06aded5782",
+        "low.png": "33c926790e140f1166ff60a70601b729f8a00e03f84825c997a3def08342b7a4",
+        "off.png": "4e98c69121f063ab1f10ddf06c5ee1782dd71da6593df941490b21ea90063e21",
+        "player-3600.png": "620d1d008b9eaeb9d44c74d419d33a79ffafa2a0f026504927c543c0c530dd2d",
+        "player-600.png": "a35692b266196444390400f65e720df8c27fe8d6510af9d8fc47de579b56de51",
+        "player-6600.png": "03e79c145bda0505a66d7e9421e4278e9b9c78a38cdc33d454f9db89e4f82192",
+        "repair-3600.png": "5de905ef85bfd649932bc90c14955ea679b81d420faa0e49b47ec4cb74823c2d",
+        "repair-600.png": "463ec943d5963fd958142d1698466e7bf18d3f80fec0432c8ef18ef42e5d63dd",
+        "repair-6600.png": "f32b91f06ee7fa03e99726cab3a269068ebd2beaf0e68e19c7437b581a95003d",
+        "return.png": "a35692b266196444390400f65e720df8c27fe8d6510af9d8fc47de579b56de51",
+        "right.png": "ce66163bc133f39d201ec8506e5aad735ea7383210ab58ac9ef51a7e285ae184",
+        "sideline-3600.png": "6b241bee9422e39897bc822da32bcf0498edcff944de8c6230462689e1fcfc0f",
+        "sideline-600.png": "3356f0d48bfa1ae10fcd71e3f91cb493e6d04919e3a1ce1ed10eb333fb409599",
+        "sideline-6600.png": "40949be788c9277c97aa797a1592a3d216312fbcd95cc83e6934e88f6a879168",
+        "stall-3600.png": "1214e8d494927e733766bf301e3c4403137b0c928c9c8b087241f0d03e08e678",
+        "stall-600.png": "8c3d759ad24afffdec63829575fe430000b848df5c4b0c7fe0cc737260a9b19d",
+        "stall-6600.png": "f331266f2ff28dfe3e6e47b683621742d667c2eaf02280c1c30b4a7e34406b5f"
+      },
+      "splat_off_mae": 40.1534,
+      "road_delta": 0.0,
+      "stereo_gate": true,
+      "playability_gate": true
+    }
+  },
+  "passes": true,
+  "bake": {
+    "table_triangles": 25172,
+    "proxy_triangles": 18,
+    "area_lights": 13,
+    "light_samples_per_texel": 39,
+    "indirect_grid": [
+      256,
+      128
+    ],
+    "paths_per_cell": 80,
+    "paths": 2621440,
+    "mean_linear_luma_by_bounce": [
+      0.697088,
+      0.038983,
+      0.00839101
+    ],
+    "threads": 2,
+    "seconds": 6.07281,
+    "direct": {
+      "srgb_mean": 0.8025,
+      "under_table": 0.4455,
+      "open_road": 0.8418,
+      "sha256": "a6265e580051b706af6d2c23106c7b8dd79aaf17075ca4b0942b7185e2d13e72"
+    },
+    "path": {
+      "srgb_mean": 0.8135,
+      "under_table": 0.4997,
+      "open_road": 0.8473,
+      "sha256": "052cec007a4a4355c92b807c734c050f11efc615711c75f6c8ad05623c671eeb"
+    }
+  }
+}

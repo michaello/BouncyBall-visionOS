@@ -18,7 +18,7 @@ import simd
     }
 
     static func run(_ dir: URL, _ target: Capture, _ game: TableTennisSceneRenderer,
-                    _ street: Street, _ frames: [Frame]) async throws {
+                    _ street: Street, _ frames: [Frame], update: ((Int) throws -> Void)? = nil) async throws {
         let plan = try JSONDecoder().decode(Plan.self, from: Data(contentsOf: dir.appendingPathComponent("cases.json")))
         guard let ball = game.rootEntity.findEntity(named: "Ball"),
               let hand = game.rootEntity.findEntity(named: "Left Paddle"),
@@ -39,7 +39,7 @@ import simd
                 let f = frames[i]
                 game.apply(.init(time:f.t,ball:.init(position:f.ball),
                                  leftPaddle:.init(position:f.paddle,orientation:f.rotation),rightPaddleVisible:false))
-                street.apply(Float(f.t))
+                if let update { try update(i) } else { street.apply(Float(f.t)) }
                 let ms = try await target.render()
                 if plan.witnesses.contains(i) {
                     try Capture.writePNG(target.pixels(),1920,1080,dir.appendingPathComponent("\(view.id)-\(i).png"))

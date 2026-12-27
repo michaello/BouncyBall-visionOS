@@ -1,0 +1,42 @@
+#!/bin/bash
+# Run from any directory. Check a saved run with measure.py, without GPU work.
+set -euo pipefail
+cd "$(dirname "$0")/../../.."
+ab=experiments/vision-engine-ab
+p=Packages/RealityKitContent
+x="$ab/market"
+tag=${1:?supply a new run name}
+[[ "$tag" =~ ^[a-zA-Z0-9][a-zA-Z0-9_-]*$ ]] || exit 2
+d=artifacts/engine-ab/$tag
+if [[ -e "$d" ]]; then echo "Use a fresh name. $d already exists." >&2; exit 2; fi
+mkdir -p "$d"
+cp "$x/CREDIT.txt" "$d/"
+if [[ -n ${MARKET_SCAN_CACHE:-} ]]; then
+    mkdir -p "$d/scan"
+    cp -R "$MARKET_SCAN_CACHE/"0_{0,1} "$d/scan/"
+fi
+(
+    date
+    xcodebuild -version
+    python3 -c 'import numpy, PIL; print(numpy.__version__,PIL.__version__)'
+    shasum -a 256 "$p"/Sources/RallyCapture/*.swift "$x"/*.{cpp,metal,py} "$ab"/eval/cases.json
+    bash "$ab/fixture.sh" "$d"
+    python3 "$x/scan.py" "$d/scan"
+    python3 "$x/path.py" "$d/bake"
+    python3 "$x/finish.py" "$d"
+    swift build --package-path "$p" --product RallyCapture -c release -j 5
+) > "$d/build.log" 2>&1
+for i in 4 5 6 7 8 9; do
+    dir="$d/hk0$i"
+    mkdir -p "$dir"
+    cp "$ab/eval/cases.json" "$dir/"
+    echo "Rendering hk0$i"
+    HK_STAGE=$i HK_PASS=suite "$p/.build/release/RallyCapture" "$d" "$ab/street" --market > "$dir/capture.log" 2>&1
+done
+python3 "$x/measure.py" "$d"
+python3 "$x/compare.py" "$d"
+if [[ ${MARKET_FILM:-0} == 1 ]]; then
+    for i in 4 5 9; do
+        HK_STAGE=$i HK_PASS=film "$p/.build/release/RallyCapture" "$d" "$ab/street" --market
+    done
+fi

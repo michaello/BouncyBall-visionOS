@@ -1,0 +1,39 @@
+#!/bin/bash
+# Stage in a separate build tree. Keep the licensed scan out of the default product.
+set -euo pipefail
+cd "$(dirname "$0")/../../.."
+ab=experiments/vision-engine-ab
+run=${1:?pass a completed market run directory}
+kind=${2:-device}
+stage="$run/project"
+dd=${MARKET_DERIVED_DATA:-"$HOME/Library/Developer/Xcode/DerivedData/BouncyBall-Market"}
+mkdir -p "$stage"
+for item in BouncyBall BouncyBall-iOS BouncyBall-Watch BouncyBall-iPad BouncyBallVisionTests BouncyBall.xcodeproj Packages; do
+    mkdir -p "$stage/$item"
+    rsync -a --exclude .build --exclude .swiftpm --exclude xcuserdata "$item/" "$stage/$item/"
+done
+dest="$stage/BouncyBall/visionOS"
+src=Packages/RealityKitContent/Sources/RallyCapture
+{
+    echo '#if os(visionOS)'
+    sed 's/import AppKit/import UIKit/;s/NSColor/UIColor/g;s/srgbRed:/red:/' "$src/Venue.swift"
+    echo '#endif'
+} > "$dest/Street.swift"
+for f in WetRay MarketStage; do
+    { echo '#if os(visionOS) && !targetEnvironment(simulator)'; cat "$src/$f.swift"; echo '#endif'; } > "$dest/$f.swift"
+done
+bundle="$dest/TempleStreet.bundle"
+mkdir -p "$bundle/scan" "$bundle/materials"
+cp "$run/scan/night.bin" "$bundle/scan/"
+cp "$run/materials/"{normal.jpg,rough.jpg,path.jpg,mist.png,sign?.png} "$bundle/materials/"
+cp "$ab/market/"{CREDIT.txt,Wet.metal} "$bundle/"
+if [[ $kind == simulator ]]; then
+    options=(-destination 'generic/platform=visionOS Simulator')
+elif [[ $kind == device ]]; then
+    options=(-destination 'generic/platform=visionOS' CODE_SIGNING_ALLOWED=NO)
+else
+    exit 2
+fi
+xcodebuild -project "$stage/BouncyBall.xcodeproj" -scheme BouncyBall -configuration Release -jobs 5 \
+    -derivedDataPath "$dd" "${options[@]}" PRODUCT_BUNDLE_IDENTIFIER=com.test.BouncyBall.AB \
+    'SWIFT_ACTIVE_COMPILATION_CONDITIONS=$(inherited) HK_MARKET' COMPILATION_CACHE_ENABLE_CACHING=NO build

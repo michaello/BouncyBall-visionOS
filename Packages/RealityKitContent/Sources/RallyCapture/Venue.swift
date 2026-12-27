@@ -187,6 +187,7 @@ private enum StreetError: Error {
 
 @MainActor final class Street {
     let isBaked: Bool
+    let market: Bool
     private let assetDirectory: URL
     // Streaks are tapered at both ends. Two crossed faces preserve the profile in stereo.
     private func addRain(_ boxes: [Venue.Box]) throws {
@@ -450,7 +451,7 @@ private enum StreetError: Error {
         let sponge = pigment([1,0.52,0.17],0.63,0,0.085)
         let steel = pigment([0.59,0.68,0.77],0.32,0.56,0.05)
         let graphite = pigment([0.11,0.18,0.26],0.41,0.32,0.14)
-        let white = pigment([1,0.96,0.85],0.65,0,0.59)
+        let white = pigment([1,0.96,0.85],0.65,0,market ? 1.32 : 0.59)
         var rubberFaces = 0
         func refine(_ node: Entity, _ inherited: PhysicallyBasedMaterial? = nil) {
             let label = node.name.lowercased()
@@ -469,8 +470,13 @@ private enum StreetError: Error {
                                                   texture: surface.baseColor.texture)
                     surface.baseColor.tint = NSColor(rgb: [0.41,0.68,0.97])
                     surface.emissiveIntensity = 0.1
-                    surface.roughness = 0.33
-                    surface.specular = 0.27
+                    if market {
+                        surface.baseColor.tint = NSColor(rgb:[0.16,0.51,0.94])
+                        surface.emissiveColor = .init(color:NSColor(rgb:[0.25,0.56,1]),texture:surface.baseColor.texture)
+                        surface.emissiveIntensity = 0.11
+                    }
+                    surface.roughness = market ? 0.45 : 0.33
+                    surface.specular = market ? 0.18 : 0.27
                     coating = surface
                 }
                 if let coating {
@@ -508,13 +514,16 @@ private enum StreetError: Error {
     let storefront = Entity()
     var audio: AudioPlaybackController?
 
-    init(_ scene: Venue, _ path: URL) async throws {
+    init(_ scene: Venue, _ path: URL, market: Bool = false) async throws {
+        self.market = market
         assetDirectory = path
         root.addChild(motion)
         root.addChild(storefront)
         let files = (0..<3).flatMap { ["city\($0).bin","atlas\($0).jpg"] }
         isBaked = files.contains { FileManager.default.fileExists(atPath: path.appendingPathComponent($0).path) }
-        if isBaked {
+        if market {
+            try addRain(scene.boxes)
+        } else if isBaked {
             for i in 0..<3 {
                 let block = try await bakedBlock(path, i)
                 root.addChild(block)
@@ -563,7 +572,7 @@ private enum StreetError: Error {
     }
 
     func apply(_ t: Float) {
-        if isBaked { animateAtmosphere(t) }
+        if isBaked && !market { animateAtmosphere(t) }
         for (b,e) in movers {
             var p = b.center
             if b.id.hasPrefix("rain") {

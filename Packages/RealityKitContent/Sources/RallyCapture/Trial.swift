@@ -21,7 +21,8 @@ enum Invalid: Error { case input, fallback, edit }
         let cinema = args.count == 4 && args[3] == "--cinema"
         let film = cinema || (args.count == 4 && args[3] == "--film")
         let evaluating = args.count == 4 && args[3] == "--eval"
-        let preview = evaluating || probe || film || showcase || (args.count == 4 && args[3] == "--preview")
+        let market = args.count == 4 && args[3] == "--market"
+        let preview = market || evaluating || probe || film || showcase || (args.count == 4 && args[3] == "--preview")
         guard args.count == 3 || preview else { throw Invalid.input }
         let run = URL(fileURLWithPath: args[1], isDirectory: true)
         let path = URL(fileURLWithPath: args[2], isDirectory: true)
@@ -61,6 +62,11 @@ enum Invalid: Error { case input, fallback, edit }
         let target = try Capture(width: cinema ? 3840 : 1920, height: cinema ? 2160 : 1080)
         target.renderer.entities.append(game.rootEntity)
         if #available(macOS 27.0, *) { target.renderer.audioListener = target.camera }
+        if market {
+            guard #available(macOS 27.0, *) else { throw Invalid.input }
+            try await Market.run(run, path, target, game, frames)
+            return
+        }
         var street: Street?
         var log = "phase,camera,tick,wall_ms,metal_allocated_bytes\n"
         var projections = "camera,x,y,z,u,v\n"
