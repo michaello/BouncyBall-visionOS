@@ -1,0 +1,47 @@
+import Foundation
+import simd
+
+@main enum PlacementChecks {
+    static func main() {
+        var cases = 0
+        for angle:Float in [0,.pi/2,-.pi/2,.pi,-0.62] {
+            let direction = SIMD3<Float>(-sin(angle),0,-cos(angle))
+            let head = SIMD3<Float>(1.3,1.6,-0.8)
+            let feet = SIMD3<Float>(head.x,0,head.z)
+            for size in stride(from:40,through:110,by:5) {
+                for offset: Float in [-0.1,0,0.52,1.3] {
+                    var court = CourtPlacement(percent:size,offset:offset)
+                    court.align(head:head,forward:direction)
+                    let near = feet + direction*court.nearEdge + [0,0.76,0]
+                    precondition(distance(court.local(near),[-1.37,0,0]) < 0.0001)
+                    for side:Float in [-1,1] {
+                        let palm = feet + direction*0.52 + SIMD3<Float>(0,1,0) +
+                            court.facing.act([side*0.18,0,0])
+                        let short = court.paddle(grip:palm-direction*0.18,direction:[0,1,0],assisted:true)
+                        precondition(abs(short.x+1.37)<0.0001)
+                        let blade = court.paddle(grip:palm,direction:[0,1,0])
+                        precondition(abs(blade.x+1.37)<0.0001 && abs(blade.z*court.scale-0.18*side)<0.0001)
+                        let grip = court.rotation.act((blade-[0,0.115,0])*court.scale) + court.center
+                        precondition(distance(grip,palm+offset*direction)<0.0001)
+                        let moved = court.paddle(grip:palm+0.1*direction,direction:[0,1,0])
+                        precondition(abs((moved.x-blade.x)*court.scale-0.1)<0.0001)
+                        cases += 1
+                    }
+                    let center=court.center
+                    court.align(head:head,forward:[0,-1,0])
+                    precondition(center==court.center)
+                }
+            }
+        }
+        var recovery = CourtRecovery()
+        for i in 0...15 {
+            precondition(!recovery.update(time:Double(i),displacement:[0.2,0.15]))
+        }
+        precondition(!recovery.update(time:16,displacement:[1.1,1.0]))
+        precondition(!recovery.update(time:17,displacement:[1.4,1.4]))
+        precondition(!recovery.update(time:17.9,displacement:[1.4,1.4]))
+        precondition(recovery.update(time:18,displacement:[1.4,1.4]))
+        precondition(!recovery.update(time:19,displacement:[0.01,0.04]))
+        print("Placement, grip and reachable edge checks passed:",cases)
+    }
+}

@@ -1,5 +1,66 @@
 #if os(visionOS)
 import SwiftUI
+import BouncyBallCore
+
+#if HK_MARKET && !targetEnvironment(simulator)
+struct MarketEntry: View {
+    @Bindable var court: RallyCourt
+    @Environment(\.openImmersiveSpace) private var enter
+    @Environment(\.scenePhase) private var phase
+    @State private var opening = false
+    @State private var countdown = false
+    @State private var message = "Swing either hand to start."
+
+    var body: some View {
+        VStack(spacing:14) {
+            Text("Temple Street").font(.title)
+            Text(message).font(.body).multilineTextAlignment(.center)
+            HStack {
+                Button("Play in room") { Task { await play(false) } }
+                Button("Enter Temple Street") { Task { await play(true) } }.buttonStyle(.borderedProminent)
+            }.disabled(opening)
+            if countdown {
+                Button("Stay in window") {
+                    countdown = false
+                    message = "Ready when you are."
+                }
+            }
+        }
+        .padding(24).frame(width:460)
+        .task {
+            SessionRecorder.shared.event("window_ready")
+            guard !court.startedEntry, !court.active else { return }
+            court.startedEntry = true
+            countdown = true
+            message = "Entering the immersive court in 4 seconds. Swing either hand to start."
+            do { try await Task.sleep(for:.seconds(4)) } catch { return }
+            guard countdown, !opening, !court.active else { return }
+            countdown = false
+            if phase == .active { await play(true) }
+            else { message = "Ready when you are." }
+        }
+    }
+
+    @MainActor private func play(_ street: Bool) async {
+        guard !opening, !court.active else { return }
+        countdown=false
+        opening=true
+        defer { opening=false }
+        court.immersive=street
+        message="Setting up the court…"
+        SessionRecorder.shared.event("court_requested",tags:["style":street ? "full":"mixed"])
+        switch await enter(id:"RallyCourt") {
+        case .opened: message="Court open"
+        case .userCancelled:
+            SessionRecorder.shared.event("court_cancelled")
+            message="Ready when you are."
+        default:
+            SessionRecorder.shared.event("court_open_failed")
+            message="Close any other immersive space and try again."
+        }
+    }
+}
+#endif
 
 struct TableTennisAppView: View {
     @Environment(\.scenePhase) private var scenePhase
@@ -34,11 +95,22 @@ struct TableTennisAppView: View {
                     if failed { Text("Close other immersive spaces and retry. Volume play is available.") }
                     HStack {
                         MonitorButton(model:model,court:court)
+                        #if HK_MARKET && !targetEnvironment(simulator)
+                        Toggle("Temple Street", isOn: $court.immersive)
+                        #else
                         Toggle("Mong Kok", isOn: $court.immersive)
-                        Button("Play in room · Wall, bot or friend") {
+                        #endif
+                        Button(court.immersive ? "Enter court" : "Play in room · Wall, bot or friend") {
                             Task {
-                                if case .opened = await enter(id: "RallyCourt") { failed = false }
-                                else { failed = true }
+                                SessionRecorder.shared.event("court_requested", tags:["style":court.immersive ? "full":"mixed"])
+                                switch await enter(id: "RallyCourt") {
+                                case .opened: failed=false
+                                case .userCancelled:
+                                    SessionRecorder.shared.event("court_cancelled")
+                                default:
+                                    failed=true
+                                    SessionRecorder.shared.event("court_open_failed")
+                                }
                             }
                         }
                     }
@@ -53,6 +125,7 @@ struct TableTennisAppView: View {
                 .rotation3DEffect(.degrees(8), axis: .y)
         }
         .task {
+            SessionRecorder.shared.event("window_ready")
             model.applySimulatorLaunchOverrides()
             #if targetEnvironment(simulator)
             if court.trial {
@@ -72,12 +145,18 @@ struct TableTennisAppView: View {
             }
         }
         .onChange(of: scenePhase) { _, phase in
+            SessionRecorder.shared.event("window_phase", tags:["phase": String(describing:phase)])
             if phase == .active {
+                if case .failed = model.controllerStatus, model.phoneClient != nil {
+                    SessionRecorder.shared.event("phone_discovery_retry")
+                    model.startPhoneControllerBrowsing()
+                }
                 model.startGameplayProofTourIfRequested()
             } else {
                 if phase == .background { RallyMonitor.shared.disable() }
                 model.checkpointCurrentGameReplay()
                 model.suspendGameplayProofTour()
+                SessionRecorder.shared.flush()
             }
         }
     }

@@ -13,6 +13,10 @@ final class PracticeSession {
     private var game = LocalMatch(seed: 20261225)
     private var wall = WallDrill()
     private var hold = 0
+    private var needsFirstReturn = true
+    private var pointsWithoutReturn = 0
+    private var returnedThisPoint = false
+    private(set) var waitingForSwing = false
 
     init(mode: Mode) { self.mode = mode }
 
@@ -32,6 +36,10 @@ final class PracticeSession {
         game = LocalMatch(seed: 20261225)
         wall = WallDrill()
         hold = 0
+        waitingForSwing = false
+        needsFirstReturn = true
+        pointsWithoutReturn = 0
+        returnedThisPoint = false
         botZ = 0
     }
 
@@ -39,13 +47,25 @@ final class PracticeSession {
     func strike(lateral: Float, aim: Float, pace: Float) -> Bool {
         guard hold == 0, snapshot.winner == nil else { return false }
         switch mode {
-        case .bot: return game.strike(.left, lateral: lateral, aim: aim, pace: pace)
+        case .bot:
+            guard game.strike(.left, lateral: lateral, aim: aim, pace: pace) else { return false }
+            waitingForSwing = false
+            needsFirstReturn = false
+            returnedThisPoint = true
+            pointsWithoutReturn = 0
+            return true
         case .wall: return wall.strike(lateral: lateral, aim: aim, pace: pace)
         }
     }
 
     @discardableResult
-    func step() -> LocalMatch.Snapshot {
+    func step(waitForSwing: Bool = false) -> LocalMatch.Snapshot {
+        // Pause the actual incoming trajectory after a legal bounce. Tracking and
+        // collision detection keep running. Resume from the same physics state.
+        waitingForSwing = waitForSwing && mode == .bot && (needsFirstReturn || pointsWithoutReturn >= 2)
+            && game.match.rally.receiverReadySide == .left && game.ball.velocity.x < 0
+            && game.ball.position.x <= -1.02 && game.match.winner == nil
+        if waitingForSwing { return snapshot }
         if hold > 0 {
             hold -= 1
             return snapshot
@@ -67,7 +87,11 @@ final class PracticeSession {
             }
             frame = game.step()
         }
-        if frame.events.contains("settled") { hold = 102 }
+        if frame.events.contains("settled") {
+            if !returnedThisPoint { pointsWithoutReturn += 1 }
+            returnedThisPoint = false
+            hold = 102
+        }
         return frame
     }
 

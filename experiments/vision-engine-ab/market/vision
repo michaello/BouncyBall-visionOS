@@ -29,6 +29,8 @@ cp "$run/materials/"{normal.jpg,rough.jpg,path.jpg,mist.png,sign?.png} "$bundle/
 cp "$ab/market/"{CREDIT.txt,Wet.metal} "$bundle/"
 if [[ $kind == simulator ]]; then
     options=(-destination 'generic/platform=visionOS Simulator')
+elif [[ $kind == signed ]]; then
+    options=(-destination 'generic/platform=visionOS' CODE_SIGN_STYLE=Automatic DEVELOPMENT_TEAM="${MARKET_TEAM:?provide your existing signing team}")
 elif [[ $kind == device ]]; then
     options=(-destination 'generic/platform=visionOS' CODE_SIGNING_ALLOWED=NO)
 else

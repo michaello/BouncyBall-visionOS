@@ -16,7 +16,11 @@ import simd
     private let trace, filter: any MTLComputePipelineState
     private let triangleCount: Int
     private var lastGPU = 0.0
+    #if os(visionOS)
+    private static let width = 512, height = 256
+    #else
     private static let width = 1024, height = 512
+    #endif
     private enum Fault: Error { case unavailable, allocation, kernels, command, output }
 
     init(directory: URL) throws {

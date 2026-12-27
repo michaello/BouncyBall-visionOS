@@ -18,6 +18,7 @@ cp "$ab/eval/cases.json" "$out/"
     fi
     shasum -a 256 "$ab/Fixture.swift" "$ab/eval/"{cases.json,score.py} "$pkg/Sources/RallyCapture/"*.swift
     python3 -c 'import PIL; print(PIL.__version__)'
+    "$ab/eval/reach"
     bash "$ab/fixture.sh" "$out"
     python3 "$ab/unreal/check.py" test "$out"
     AB_STREET=baked python3 "$ab/unreal/check.py" verify-import "$out"

@@ -1,0 +1,19 @@
+#!/bin/bash
+set -euo pipefail
+cd "$(dirname "$0")/../../.."
+out=$(mktemp -d /tmp/BouncyBall-reach.XXXXXXXX)
+trap 'rm -rf "$out"' EXIT
+
+swiftc -emit-library -emit-module -module-name BouncyBallCore \
+    Packages/BouncyBallCore/Sources/BouncyBallCore/*.swift \
+    -emit-module-path "$out/BouncyBallCore.swiftmodule" -o "$out/libBouncyBallCore.dylib"
+swiftc -I "$out" -L "$out" -lBouncyBallCore \
+    BouncyBall/Physics/TableTennisPhysicsController*.swift \
+    BouncyBall/Shared/{LocalMatch,TableTennisRallyPlanner,PracticeSession}.swift \
+    experiments/vision-engine-ab/eval/ReachChecks.swift -o "$out/reach"
+"$out/reach"
+swiftc -I "$out" -L "$out" -lBouncyBallCore \
+    BouncyBall/Physics/TableTennisPhysicsController*.swift \
+    BouncyBall/Shared/{CourtPlacement,LocalMatch,TableTennisRallyPlanner}.swift \
+    experiments/vision-engine-ab/eval/PlacementChecks.swift -o "$out/placement"
+"$out/placement"

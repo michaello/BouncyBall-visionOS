@@ -13,18 +13,28 @@ import simd
 
 @available(macOS 27.0, visionOS 27.0, *)
 @MainActor final class MarketStage {
-    static func splats(_ url: URL) throws -> Entity {
+    static func splats(_ url: URL, every step: Int = 1) throws -> Entity {
         typealias GS = GaussianSplatResource
         let data = try Data(contentsOf: url, options: .mappedIfSafe)
         guard data.count % 56 == 0 && !data.isEmpty else { throw CocoaError(.fileReadCorruptFile) }
-        let capacity = (data.count + 15) & ~15
+        let count = data.count / 56 / step
+        let capacity = (count * 56 + 15) & ~15
         let buffer = try LowLevelBuffer(descriptor: .init(capacity:capacity, sizeMultiple:16))
-        buffer.replaceUnsafeMutableBytes { dst in data.copyBytes(to: dst) }
+        buffer.replaceUnsafeMutableBytes { dst in
+            if step == 1 { _ = data.copyBytes(to: dst); return }
+            data.withUnsafeBytes { (src: UnsafeRawBufferPointer) in
+                for i in 0..<count {
+                    let start = i * step * 56
+                    UnsafeMutableRawBufferPointer(rebasing: dst[i*56..<(i+1)*56])
+                        .copyMemory(from: UnsafeRawBufferPointer(rebasing: src[start..<start+56]))
+                }
+            }
+        }
         buffer.bytesUsed = capacity
         func attr(_ offset: Int, _ format: MTLAttributeFormat) -> GS.BufferDescriptor {
             .init(buffer:buffer,format:format,stride:56,offset:offset)
         }
-        let source = try GS.BufferResource(count:data.count/56,position:attr(0,.float3),
+        let source = try GS.BufferResource(count:count,position:attr(0,.float3),
             scale:attr(12,.float3),rotation:attr(24,.float4),opacity:attr(40,.float),
             sphericalHarmonics:(attr(44,.float3),.zero))
         let resource = GS(source)
@@ -32,6 +42,7 @@ import simd
         resource.opacityActivation = .identity
         resource.colorSpace = CGColorSpace(name:CGColorSpace.sRGB)!
         let cloud = Entity()
+        cloud.name = "Temple Street cloud"
         cloud.components.set(GaussianSplatComponent(resource))
         cloud.orientation = simd_quatf(angle:.pi,axis:[1,0,0])
         cloud.position = [0.49,0,-2.47]
@@ -40,18 +51,53 @@ import simd
 
     let root = Entity()
     let cloud: Entity
-    let wet: WetRay?
+    let splatCount: Int
+    private(set) var wet: WetRay?
+    private var reflection: Entity?
+    private let report: ((String,Error) -> Void)?
     private var lastEye = SIMD3<Float>.zero
     private var lastTime: Float = -1
     private var mist: [(Entity,SIMD3<Float>,Float)] = []
 
-    init(_ directory: URL, stage: Int, shaders: URL) async throws {
+    init(_ directory: URL, stage: Int, shaders: URL,
+         report: ((String,Error) -> Void)? = nil) async throws {
+        self.report = report
         let scan = stage == 5 ? "full" : stage == 9 ? "night" : "hybrid"
-        cloud = try Self.splats(directory.appendingPathComponent("scan/"+scan+".bin"))
+        let input=directory.appendingPathComponent("scan/"+scan+".bin")
+        let count = (try input.resourceValues(forKeys:[.fileSizeKey]).fileSize ?? 0)/56
+        // Benchmark captures remain strict. On device isolate optional pass failures.
+        // The paired headset accepted 239,079 splats and rejected 478,159.
+        var step = report == nil ? 1 : max(1, (count+239999)/240000)
+        while true {
+            do {
+                cloud = try Self.splats(input,every:step)
+                splatCount = count / step
+                break
+            } catch {
+                guard let report, step < 8, count >= 8 else { throw error }
+                report("cloud_1_in_" + String(step), error)
+                step *= 2
+            }
+        }
         root.addChild(cloud)
-        wet = stage >= 8 ? try WetRay(directory:shaders) : nil
-        if stage >= 6 { try await pavement(directory, stage) }
-        if stage == 9 { try await neon(directory) }
+        if stage >= 8 {
+            do { wet = try WetRay(directory:shaders) }
+            catch { guard let report else { throw error }; report("reflection_init",error) }
+        }
+        if stage >= 6 {
+            do { try await pavement(directory, stage) }
+            catch {
+                guard let report else { throw error }
+                report("pavement",error)
+                wet = nil
+                root.addChild(ModelEntity(mesh:.generatePlane(width:12,depth:6),
+                    materials:[SimpleMaterial(color:MarketColor(white:0.16,alpha:1),isMetallic:false)]))
+            }
+        }
+        if stage == 9 {
+            do { try await neon(directory) }
+            catch { guard let report else { throw error }; report("neon",error) }
+        }
     }
 
     private func pavement(_ directory: URL, _ stage: Int) async throws {
@@ -102,6 +148,7 @@ import simd
             spec.writesDepth=false
             let layer=ModelEntity(mesh:mesh,materials:[spec])
             layer.position.y = 0.0018
+            reflection = layer
             root.addChild(layer)
         }
     }
@@ -167,7 +214,16 @@ import simd
             e.components.set(OpacityComponent(opacity:sin(t*Float.pi)))
         }
         guard let wet, lastEye != eye || lastTime != time else { return 0 }
-        let elapsed = try wet.update(eye:eye,time:time)
+        let elapsed: Double
+        do { elapsed = try wet.update(eye:eye,time:time) }
+        catch {
+            guard let report else { throw error }
+            report("reflection_update",error)
+            self.wet = nil
+            reflection?.removeFromParent()
+            reflection = nil
+            return 0
+        }
         lastEye=eye
         lastTime=time
         return elapsed

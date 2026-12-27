@@ -6,6 +6,9 @@
 //
 
 import SwiftUI
+#if os(visionOS)
+import BouncyBallCore
+#endif
 
 @main
 struct BouncyBallApp: App {
@@ -22,11 +25,22 @@ struct BouncyBallApp: App {
         MatchFixture.requestedReplay()
         #endif
         #if os(visionOS)
+        if !Self.isRunningUnitTests {
+            SessionRecorder.shared.start(role:"vision")
+        }
         TableTennisECS.register()
         #endif
     }
 
     var body: some Scene {
+        #if HK_MARKET && os(visionOS) && !targetEnvironment(simulator)
+        WindowGroup(id:"market-entry") {
+            MarketEntry(court:court)
+        }
+        .windowStyle(.volumetric)
+        .defaultSize(width:0.64,height:0.38,depth:0.12,in:.meters)
+        .windowResizability(.contentSize)
+        #else
         WindowGroup {
             #if os(visionOS)
             if Self.isRunningUnitTests {
@@ -43,6 +57,7 @@ struct BouncyBallApp: App {
         .windowStyle(.volumetric)
         .defaultSize(width: 1.25, height: 1.12, depth: 1.35, in: .meters)
         .windowResizability(.contentSize)
+        #endif
         #endif
 
         #if os(visionOS)
