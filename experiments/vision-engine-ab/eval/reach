@@ -22,3 +22,11 @@ swiftc -whole-module-optimization -I "$out" -L "$out" -lBouncyBallCore \
     BouncyBall/Shared/{LocalMatch,TableTennisRallyPlanner,PracticeSession}.swift \
     BouncyBall/visionOS/WallStroke.swift experiments/vision-engine-ab/eval/WallChecks.swift -o "$out/wall"
 "$out/wall"
+swiftc -whole-module-optimization -I "$out" -L "$out" -lBouncyBallCore \
+    BouncyBall/Physics/{PaddleSweep,TableTennisPhysicsController*}.swift \
+    BouncyBall/Shared/{LocalMatch,TableTennisRallyPlanner,PracticeSession}.swift \
+    BouncyBall/visionOS/WallStroke.swift experiments/vision-engine-ab/eval/WallMatrix.swift -o "$out/matrix"
+"$out/matrix"
+swiftc -whole-module-optimization BouncyBall/visionOS/HandPredictionProbe.swift \
+    experiments/vision-engine-ab/eval/PredictionChecks.swift -o "$out/prediction"
+"$out/prediction"

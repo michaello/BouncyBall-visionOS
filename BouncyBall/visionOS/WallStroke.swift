@@ -31,43 +31,37 @@ struct WallStroke {
         }
     }
 
-    func rebound(position: V, incoming: V, spin: V, radius: Float,
-                 assisted: Bool) -> (velocity: V, angularVelocity: V)? {
-        guard length_squared(orientation.vector) > 0.0001, length_squared(velocity).isFinite,
-              length_squared(normal).isFinite else { return nil }
-        var face = normal
-        var bat = velocity
-        if assisted {
-            // Compress extreme wrist angles without pointing the bat at a target.
-            // Sideways brushing and tilt remain signed throughout the stroke.
-            let yaw = 0.50 * tanh(atan2(face.z,face.x) / 0.62)
-            let pitch = 0.33 * tanh(asin(min(1,max(-1,face.y))) / 0.42)
-            face = normalize(V(1,tan(pitch),tan(yaw)))
-            bat.x = 0.85 + max(0,velocity.x)*0.66
-        }
-        guard dot(incoming - bat,face) < -0.001 else { return nil }
-        var shot = PaddleSweep.rebound(ballVelocity:incoming, ballSpin:spin,
-                                       paddleVelocity:bat, faceNormal:face, radius:radius)
-        if assisted {
-            // Supply some lift for short guided swings. Leave lateral motion
-            // and the rubber's tangential spin response entirely to the impulse.
-            shot.velocity.x = max(1.75,shot.velocity.x)
-            let flight = min(0.52,max(0.16,-position.x / shot.velocity.x))
-            let lift = (0.30-position.y)/flight + 4.9*flight
-            shot.velocity.y += 0.68*lift
-        }
-        return shot
+    // Additional speed in physical metres per second, along the blade normal.
+    // Fade in above tracking noise and taper to zero for full strokes.
+    var weakStrokeBoost: Float {
+        guard velocity.x > 0.10, dot(velocity,normal) > 0 else { return 0 }
+        let engagement = min(1,(velocity.x - 0.10) / 0.30)
+        let taper = min(1,max(0,(1.30 - length(velocity)) / 0.90))
+        return 0.80 * engagement * taper
+    }
+
+    // Contact location and visual reach offsets never enter the impulse.
+    func rebound(incoming: V, spin: V, radius: Float,
+                 speedAssist: Bool) -> (velocity: V, angularVelocity: V)? {
+        let face = normal
+        guard length_squared(orientation.vector) > 0.0001, length_squared(face).isFinite,
+              length_squared(velocity).isFinite, length_squared(incoming).isFinite,
+              length_squared(spin).isFinite, radius.isFinite, radius > 0,
+              dot(incoming - velocity,face) < -0.001 else { return nil }
+        let bat = speedAssist ? velocity + face * weakStrokeBoost : velocity
+        return PaddleSweep.rebound(ballVelocity:incoming, ballSpin:spin,
+                                    paddleVelocity:bat, faceNormal:face, radius:radius)
     }
 }
 
 extension PracticeSession {
     @discardableResult
-    func strikeWall(lateral: Float, stroke: WallStroke, assisted: Bool) -> Bool {
+    func strikeWall(lateral: Float, stroke: WallStroke, speedAssist: Bool) -> Bool {
         guard mode == .wall else { return false }
         let frame = snapshot
-        guard let shot = stroke.rebound(position:frame.position, incoming:frame.velocity,
+        guard let shot = stroke.rebound(incoming:frame.velocity,
                                         spin:frame.spin, radius:LocalMatch.court.radius,
-                                        assisted:assisted) else { return false }
+                                        speedAssist:speedAssist) else { return false }
         return applyWallHit(lateral:lateral,velocity:shot.velocity,spin:shot.angularVelocity)
     }
 }

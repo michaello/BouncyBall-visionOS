@@ -72,7 +72,7 @@ enum WallChecks {
                 let face = normalize(V(1,tan(pitch * .pi/180),tan(yaw * .pi/180)))
                 let orientation = simd_quatf(from:[0,0,-1],to:face)
                 let stroke = WallStroke(orientation:orientation, velocity:[1.4,0,0])
-                returned = s.strikeWall(lateral:f.position.z,stroke:stroke,assisted:assisted)
+                returned = s.strikeWall(lateral:f.position.z,stroke:stroke,speedAssist:assisted)
                 #endif
                 precondition(returned)
                 print("stroke",yaw,pitch,"velocity",s.snapshot.velocity,"spin",s.snapshot.spin)
@@ -97,8 +97,8 @@ enum WallChecks {
         }
         precondition(n == 2 && s.snapshot.ready == .left)
         let flat = WallStroke(orientation:simd_quatf(from:[0,0,-1],to:[1,0,0]),velocity:[1,0,0])
-        precondition(s.strikeWall(lateral:0,stroke:flat,assisted:true))
-        precondition(!s.strikeWall(lateral:0,stroke:flat,assisted:true))
+        precondition(s.strikeWall(lateral:0,stroke:flat,speedAssist:true))
+        precondition(!s.strikeWall(lateral:0,stroke:flat,speedAssist:true))
         for _ in 0..<140 {
             let f = s.step()
             precondition(!f.events.contains("settled"))
@@ -142,7 +142,7 @@ enum WallChecks {
         let face = normalize(V(1,0.05,0.14))
         func hit(_ velocity: V, _ sign: Float = 1) -> (velocity:V,angularVelocity:V) {
             let stroke = WallStroke(orientation:simd_quatf(from:[0,0,-1],to:face*sign),velocity:velocity)
-            return stroke.rebound(position:[-0.8,0.2,0],incoming:[-1,0,0],spin:[0,2,1],radius:0.02,assisted:false)!
+            return stroke.rebound(incoming:[-1,0,0],spin:[0,2,1],radius:0.02,speedAssist:false)!
         }
         let slow = hit([0.5,0,0]), fast = hit([2,0,0]), back = hit([2,0,0],-1)
         precondition(fast.velocity.x > slow.velocity.x+1)

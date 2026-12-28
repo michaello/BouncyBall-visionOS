@@ -1,6 +1,7 @@
 #if os(visionOS)
 import ARKit
 import BouncyBallCore
+import QuartzCore
 import RealityKit
 import SwiftUI
 import TableTennisPresentation
@@ -62,6 +63,10 @@ final class RallyCourt {
             log.event("swing_setting",["enabled":swingAssist ? 1:0])
         }
     }
+    var weakStrokeAssist = true {
+        didSet { log.event("weak_stroke_setting",["enabled":weakStrokeAssist ? 1:0]) }
+    }
+    @ObservationIgnored private var predictionProbe = HandPredictionProbe()
     @ObservationIgnored private var swing = SwingAssist()
     @ObservationIgnored private var bladeMotion = WallStroke.Motion()
     @ObservationIgnored private var impact: (time:Double, point:SIMD3<Float>)?
@@ -69,6 +74,7 @@ final class RallyCourt {
     private func resetSwing() {
         swing.consume()
         bladeMotion = .init()
+        predictionProbe = .init()
         otherSwing.consume()
         impact = nil
     }
@@ -548,7 +554,12 @@ final class RallyCourt {
                     let q = simd_slerp(from,to,entry ?? 1)
                     let stroke = WallStroke(orientation:q,velocity:bladeMotion.velocity)
                     face = stroke.normal
-                    accepted = practice.strikeWall(lateral:z,stroke:stroke,assisted:assisted)
+                    // Reach only decides contact. The speed control applies independently
+                    // to weak physical strokes on either a direct or a guided contact.
+                    accepted = practice.strikeWall(lateral:z,stroke:stroke,speedAssist:weakStrokeAssist)
+                    metrics["reach_guided"] = assisted ? 1:0
+                    metrics["speed_assist_enabled"] = weakStrokeAssist ? 1:0
+                    metrics["speed_boost_mps"] = accepted && weakStrokeAssist ? Double(stroke.weakStrokeBoost):0
                     metrics["face_yaw_deg"] = Double(atan2(face.z,face.x)*180 / .pi)
                     metrics["face_pitch_deg"] = Double(asin(min(1,max(-1,face.y)))*180 / .pi)
                     metrics["blade_speed_mps"] = Double(length(stroke.velocity))
@@ -609,10 +620,63 @@ final class RallyCourt {
         scene?.apply(.init(time:time,ball:renderedBall,leftPaddle:display,rightPaddleVisible:false))
     }
 
+    // One serial caller on the main actor. Sample one step into the future and
+    // compare with later observations. Prediction has no gameplay side effects.
+    private func measurePrediction(hands: HandTrackingProvider, model: TableTennisExperienceModel,
+                                   anchor: HandAnchor, pose: TableTennisExperienceModel.MountedHandPose,
+                                   captured: Double) {
+        func reliable(_ hand: HandAnchor) -> Bool {
+            guard hand.isTracked, let skeleton = hand.handSkeleton else { return false }
+            return skeleton.joint(.forearmWrist).isTracked &&
+                skeleton.joint(.indexFingerKnuckle).isTracked &&
+                skeleton.joint(.middleFingerKnuckle).isTracked &&
+                skeleton.joint(.ringFingerKnuckle).isTracked
+        }
+        func sample(_ input: TableTennisExperienceModel.MountedHandPose) -> HandPredictionProbe.Pose {
+            .init(blade:input.palmPosition + input.fingerAxis * (0.115 * placement.scale),
+                  normal:input.faceNormal)
+        }
+        guard playing, !trial, !pauseForPosition, hands.state == .running,
+              reliable(anchor) else {
+            predictionProbe = .init()
+            return
+        }
+        let measured = anchor.timestamp
+        guard measured.isFinite, abs(captured - measured) <= 0.040 else {
+            predictionProbe = .init()
+            log.sample("prediction_stale_sample",1)
+            return
+        }
+        if let check = predictionProbe.observe(time:measured,pose:sample(pose)) {
+            log.sample("prediction_horizon_ms",check.horizon * 1000)
+            log.sample("held_blade_error_mm",Double(check.measuredError) * 1000)
+            log.sample("predicted_blade_error_mm",Double(check.predictedError) * 1000)
+            log.sample("held_face_error_deg",Double(check.measuredAngle))
+            log.sample("predicted_face_error_deg",Double(check.predictedAngle))
+            log.sample("prediction_improved",check.predictedError < check.measuredError ? 1:0)
+        }
+        let query = CACurrentMediaTime()
+        guard let target = predictionProbe.target(now:query) else { return }
+        let pair = hands.handAnchors(at:target)
+        log.sample("prediction_query_ms",(CACurrentMediaTime()-query)*1000)
+        guard let predicted = useLeft ? pair.leftHand : pair.rightHand,
+              predicted.chirality == anchor.chirality, reliable(predicted),
+              let futurePose = model.mountedHandPose(from:predicted,sampleTime:target) else {
+            log.sample("prediction_available",0)
+            return
+        }
+        // Score the time ARKit actually supplied, including a clamped query.
+        let returned = predicted.timestamp
+        if returned.isFinite { log.sample("prediction_target_delta_ms",(returned-target)*1000) }
+        let recorded = predictionProbe.record(target:returned,prediction:sample(futurePose))
+        log.sample("prediction_available",recorded ? 1:0)
+    }
+
     func track(_ model: TableTennisExperienceModel) async {
         let session = ARKitSession()
         defer {
             session.stop()
+            predictionProbe = .init()
             hand = false
             handPose = nil
             practice?.setHandAccess(false)
@@ -692,6 +756,7 @@ final class RallyCourt {
                 handPose = nil
                 previous = nil
                 bladeMotion = .init()
+                predictionProbe = .init()
                 swing.consume()
                 impact = nil
                 continue
@@ -711,6 +776,7 @@ final class RallyCourt {
             if mode == .wall {
                 guard abs(age) < 0.09 else {
                     bladeMotion = .init()
+                    predictionProbe = .init()
                     handPose = nil
                     previous = nil
                     swing.consume()
@@ -718,6 +784,7 @@ final class RallyCourt {
                 }
                 let blade = pose.palmPosition + pose.fingerAxis * (0.115 * placement.scale)
                 bladeMotion.sample(time:captured,blade:placement.rotation.inverse.act(blade))
+                measurePrediction(hands:hands,model:model,anchor:anchor,pose:pose,captured:captured)
             }
             let center = placement.paddle(grip:pose.palmPosition,direction:pose.fingerAxis,
                                           assisted:swingAssist && !trial && mode != .friend)
@@ -832,8 +899,14 @@ struct RallyControls: View {
                 }.pickerStyle(.segmented).frame(width:236)
                 Text(court.gripStatus).font(.callout)
             }
+            if court.mode == .wall {
+                HStack {
+                    Toggle("Reach assist",isOn:$court.swingAssist)
+                    Toggle("Weak stroke boost",isOn:$court.weakStrokeAssist)
+                }.toggleStyle(.button)
+            }
             HStack {
-                if court.mode != .friend {
+                if court.mode == .bot {
                     Toggle("Swing assist",isOn:$court.swingAssist).toggleStyle(.button)
                 }
                 Button(court.playing ? "Restart" : court.mode == .friend ? "Host" : "Serve") { court.start() }
