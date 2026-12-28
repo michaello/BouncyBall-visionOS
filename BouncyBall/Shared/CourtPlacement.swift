@@ -13,7 +13,22 @@ struct CourtPlacement {
     var yaw: Float = 0
     var facing: simd_quatf { simd_quatf(angle:yaw,axis:[0,1,0]) }
     var rotation: simd_quatf { simd_quatf(angle:yaw + .pi/2,axis:[0,1,0]) }
-    var nearEdge: Float { 0.52 + offset }
+    private(set) var fittedDepth: Float = 0.52
+    var nearEdge: Float { max(0.42, fittedDepth + offset) }
+
+    // Fit once before a local drill. Bring the edge within a short drive of
+    // the resting blade without changing the player's grip or court scale.
+    mutating func fitReach(blade: SIMD3<Float>) -> Bool {
+        guard length_squared(blade).isFinite, (0.05...0.75).contains(blade.y*scale),
+              abs(blade.z*scale) <= 0.55 else { return false }
+        let depth = nearEdge - offset + (blade.x+1.37)*scale
+        guard (0.12...0.9).contains(depth) else { return false }
+        let old = nearEdge
+        fittedDepth = min(0.52,max(0.34,depth + 0.04))
+        return abs(old-nearEdge) > 0.0001
+    }
+
+    mutating func resetFit() { fittedDepth = 0.52 }
 
     mutating func align(head: SIMD3<Float>, forward: SIMD3<Float>) {
         guard head.x.isFinite, head.z.isFinite, forward.x.isFinite, forward.z.isFinite,
@@ -23,16 +38,10 @@ struct CourtPlacement {
     }
     // Translate the strike plane with the table so backing it up never
     // requires walking forward or stretching beyond a comfortable swing.
-    func paddle(grip: SIMD3<Float>, direction: SIMD3<Float>, assisted: Bool = false) -> SIMD3<Float> {
+    func paddle(grip: SIMD3<Float>, direction: SIMD3<Float>) -> SIMD3<Float> {
         let blade = grip + direction * (0.115 * scale)
         let reach = facing.act(SIMD3<Float>(0,0,-offset))
-        var point = local(blade + reach)
-        if assisted {
-            // Keep the paddle attached at rest. A 34 cm reach clears the near edge.
-            let forward = -facing.inverse.act(grip-feet).z
-            point.x += min(0.18, max(0,forward - 0.16)) / scale
-        }
-        return point
+        return local(blade + reach)
     }
     // Preserve a reachable top even when the court is reduced.
     var center: SIMD3<Float> { feet + facing.act([0,0.76,-1.37*scale-nearEdge]) }

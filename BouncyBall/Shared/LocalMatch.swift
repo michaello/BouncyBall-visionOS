@@ -48,14 +48,19 @@ struct LocalMatch {
 
     var needsServe: Bool { match.winner == nil && (lastServe < 0 || reducer.state.phase == .betweenPoints) }
 
-    mutating func serve() {
+    mutating func serve(feed: (position: V, velocity: V, spin: V)? = nil) {
         guard needsServe else { return }
         let sign: Float = match.server == .left ? 1 : -1
         let aim: Float = random.nextInt(upperBound:2)==0 ? -0.38 : 0.38
         let shot = TableTennisRallyPlanner.legalPracticeServe(targetX:0.4,targetZ:aim)
         let facing = V(sign,1,sign)
-        ball = .init(configuration:Self.court,position:V(-1.02,0.34,0)*facing,
-                     velocity:shot.velocity*facing,angularVelocity:shot.spin*facing)
+        if let feed, match.server == .right {
+            ball = .init(configuration:Self.court,position:feed.position,
+                         velocity:feed.velocity,angularVelocity:feed.spin)
+        } else {
+            ball = .init(configuration:Self.court,position:V(-1.02,0.34,0)*facing,
+                         velocity:shot.velocity*facing,angularVelocity:shot.spin*facing)
+        }
         lastServe = tick
         events.append("serve-"+match.server.rawValue)
         reducer.reduce(.serveStarted(server:match.server))
@@ -74,19 +79,29 @@ struct LocalMatch {
         guard let plan = TableTennisRallyPlanner.planCourtShot(configuration:Self.court,from:ball.position,
             spin:spin,forwardX:sign,targetZ:min(0.58,max(-0.58,aim)),receiverPlaneX:sign*1.10,
             paceScale:min(1.3,max(0.78,pace))) else { return false }
-        ball.setPostHitState(velocity:plan.velocity,spin:spin)
-        reducer.reduce(.paddleHit(.init(hitter:side,speed:Double(length(plan.velocity)),
+        return applyReturn(side,velocity:plan.velocity,spin:spin)
+    }
+
+    // Tracked practice supplies its own rubber impulse. The normal match reducer
+    // still owns scoring and requires a legal bounce on the receiver's side.
+    @discardableResult
+    mutating func applyReturn(_ side: CourtSide, velocity: V, spin: V, elapsed: Float = 0) -> Bool {
+        guard match.rally.receiverReadySide == side, !needsServe,
+              length_squared(velocity).isFinite, length_squared(spin).isFinite else { return false }
+        if elapsed > 0 { _ = ball.step(dt:elapsed) }
+        ball.setPostHitState(velocity:velocity,spin:spin)
+        reducer.reduce(.paddleHit(.init(hitter:side,speed:Double(length(velocity)),
             spin:.init(x:Double(spin.x),y:Double(spin.y),z:Double(spin.z)))))
         events.append("hit-"+side.rawValue)
         return true
     }
 
-    mutating func step() -> Snapshot {
+    mutating func step(dt: Float = Self.dt) -> Snapshot {
         defer { events.removeAll(keepingCapacity:true) }
         guard match.winner == nil, !needsServe else { return snapshot }
         tick += 1
         let before = ball.position
-        let changes = ball.step(dt:Self.dt)
+        let changes = dt > 0 ? ball.step(dt:dt) : TableTennisPhysicsController.StepEvents()
         if (before.x<0) != (ball.position.x<0) {
             let t = -before.x/(ball.position.x-before.x)
             let clearance = before.y+(ball.position.y-before.y)*t-0.1725

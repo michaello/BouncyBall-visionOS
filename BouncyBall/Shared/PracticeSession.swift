@@ -34,6 +34,14 @@ final class PracticeSession {
         mode == .wall ? wall.snapshot : game.snapshot
     }
 
+    var currentBall: TableTennisPhysicsController { mode == .wall ? wall.ball : game.ball }
+
+    struct Impact {
+        let elapsed: Float
+        let velocity: SIMD3<Float>
+        let spin: SIMD3<Float>
+    }
+
     func restart() {
         game = LocalMatch(seed: 20261225)
         wall = WallDrill()
@@ -66,7 +74,8 @@ final class PracticeSession {
     }
 
     @discardableResult
-    func step(waitForSwing: Bool = false) -> LocalMatch.Snapshot {
+    func step(waitForSwing: Bool = false, feed: PracticeFeed? = nil,
+              impact: Impact? = nil) -> LocalMatch.Snapshot {
         // Pause the actual incoming trajectory after a legal bounce. Tracking and
         // collision detection keep running. Resume from the same physics state.
         waitingForSwing = waitForSwing && mode == .bot && (needsFirstReturn || pointsWithoutReturn >= 2)
@@ -77,12 +86,30 @@ final class PracticeSession {
             hold -= 1
             return snapshot
         }
+        var dt = LocalMatch.dt
+        if let impact, (0...dt).contains(impact.elapsed), snapshot.ready == .left,
+           currentBall.velocity.x < 0 {
+            let accepted: Bool
+            switch mode {
+            case .wall:
+                let z = wall.ball.position.z
+                accepted = wall.hit(lateral:z,velocity:impact.velocity,spin:impact.spin,elapsed:impact.elapsed)
+            case .bot:
+                accepted = game.applyReturn(.left,velocity:impact.velocity,spin:impact.spin,elapsed:impact.elapsed)
+                if accepted {
+                    needsFirstReturn = false
+                    returnedThisPoint = true
+                    pointsWithoutReturn = 0
+                }
+            }
+            if accepted { dt -= impact.elapsed }
+        }
         let frame: LocalMatch.Snapshot
         switch mode {
         case .wall:
-            frame = wall.step()
+            frame = wall.step(dt:dt, feed:feed)
         case .bot:
-            if game.needsServe { game.serve() }
+            if game.needsServe { game.serve(feed:game.match.server == .right ? feed?.serve() : nil) }
             let ball = game.ball
             // Limited lateral travel leaves wide drives open to the player.
             let target = ball.velocity.x > 0 ? min(0.53, max(-0.53, ball.position.z)) : 0
@@ -90,9 +117,14 @@ final class PracticeSession {
             botZ += min(stride, max(-stride, target - botZ))
             if game.match.rally.receiverReadySide == .right, ball.position.x > 0.82 {
                 let aim: Float = game.match.rally.shotCount.isMultiple(of: 4) ? 0.14 : -0.14
-                game.strike(.right, lateral: botZ, aim: aim, pace: 1.13)
+                if let feed, abs(ball.position.z-botZ) <= 0.115,
+                   let shot = feed.bot(from:ball.position) {
+                    game.applyReturn(.right,velocity:shot.velocity,spin:shot.spin)
+                } else {
+                    game.strike(.right, lateral:botZ, aim:feed?.target.z ?? aim, pace:1.13)
+                }
             }
-            frame = game.step()
+            frame = game.step(dt:dt)
         }
         if mode == .bot, frame.events.contains("settled") {
             if !returnedThisPoint { pointsWithoutReturn += 1 }
@@ -112,7 +144,7 @@ final class PracticeSession {
             return court
         }
 
-        private var ball = TableTennisPhysicsController(configuration: court, position: [-0.08,0.36,0])
+        private(set) var ball = TableTennisPhysicsController(configuration: court, position: [-0.08,0.36,0])
         private var reducer = GameplayReducer(mode: .freeWall)
         private var misses = 0
         private var tick = 0
@@ -145,10 +177,11 @@ final class PracticeSession {
             return hit(lateral:lateral,velocity:velocity,spin:.zero)
         }
 
-        mutating func hit(lateral: Float, velocity: SIMD3<Float>, spin: SIMD3<Float>) -> Bool {
+        mutating func hit(lateral: Float, velocity: SIMD3<Float>, spin: SIMD3<Float>, elapsed: Float = 0) -> Bool {
             guard ready, ball.velocity.x < 0, lateral.isFinite,
                   abs(ball.position.z-lateral) <= 0.115, length_squared(velocity).isFinite,
                   length_squared(spin).isFinite else { return false }
+            if elapsed > 0 { _ = ball.step(dt:elapsed) }
             ball.setPostHitState(velocity:velocity,spin:spin)
             ready = false
             reducer.reduce(.paddleHit(.init(hitter:.left, speed:Double(length(velocity)),
@@ -157,15 +190,19 @@ final class PracticeSession {
             return true
         }
 
-        mutating func step() -> LocalMatch.Snapshot {
+        mutating func step(dt: Float, feed: PracticeFeed?) -> LocalMatch.Snapshot {
             defer { events.removeAll(keepingCapacity: true) }
             if needsFeed {
                 needsFeed = false
-                ball = .init(configuration: Self.court, position: [-0.08,0.36,0], velocity: [-1.85,0.25,0])
+                if let shot = feed?.wall() {
+                    ball = .init(configuration:Self.court,position:shot.position,velocity:shot.velocity)
+                } else {
+                    ball = .init(configuration:Self.court,position:[-0.08,0.36,0],velocity:[-1.85,0.25,0])
+                }
                 events.append("serve-right")
             }
             tick += 1
-            let changes = ball.step(dt: LocalMatch.dt)
+            let changes = dt > 0 ? ball.step(dt:dt) : TableTennisPhysicsController.StepEvents()
             let court = ball.configuration
             let length = court.tableHalfLength ?? 1.37
             let width = court.tableHalfWidth ?? 0.7625

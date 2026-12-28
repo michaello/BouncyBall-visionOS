@@ -51,32 +51,25 @@ final class RallyCourt {
     }
     var swingCue: String {
         if !hand { return "Choose Return to play" }
-        if automaticHand { return "Swing either hand forward to return" }
-        return useLeft ? "Swing your left hand forward" : "Swing your right hand forward"
+        if automaticHand { return "Hold either hand ready for the feed" }
+        return useLeft ? "Hold your left hand ready" : "Hold your right hand ready"
     }
-    var swingAssist = true {
-        didSet {
-            resetSwing()
-            previous = nil
-            handPose = nil
-            lastTrackingTime = nil
-            log.event("swing_setting",["enabled":swingAssist ? 1:0])
-        }
+    var edgeAssist = true {
+        didSet { log.event("edge_setting",["enabled":edgeAssist ? 1:0]) }
     }
     var weakStrokeAssist = true {
         didSet { log.event("weak_stroke_setting",["enabled":weakStrokeAssist ? 1:0]) }
     }
     @ObservationIgnored private var predictionProbe = HandPredictionProbe()
     @ObservationIgnored private var swing = SwingAssist()
-    @ObservationIgnored private var bladeMotion = WallStroke.Motion()
-    @ObservationIgnored private var impact: (time:Double, point:SIMD3<Float>)?
+    @ObservationIgnored private var timeline = TimedPaddle()
+    @ObservationIgnored private var fitBeforeServe = false
     @ObservationIgnored private var rematchAt: Double?
     private func resetSwing() {
         swing.consume()
-        bladeMotion = .init()
         predictionProbe = .init()
         otherSwing.consume()
-        impact = nil
+        timeline = .init()
     }
     var gripStatus = "Looking for hand"
     @ObservationIgnored private var needCenter = true
@@ -104,7 +97,7 @@ final class RallyCourt {
     @ObservationIgnored private var ball = SIMD3<Float>(-1,0.34,0)
     @ObservationIgnored private var monitorUpdate: EventSubscription?
     @ObservationIgnored private var monitorPaddle: SIMD3<Float>?
-    private var now: Double { ProcessInfo.processInfo.systemUptime }
+    private var now: Double { CACurrentMediaTime() }
 
     func install(_ content: RealityViewContent) async {
         let startLoad = now
@@ -264,6 +257,9 @@ final class RallyCourt {
     }
 
     func fit() {
+        if let rest = timeline.restingBlade(now:now), mode != .friend {
+            _ = placement.fitReach(blade:rest)
+        }
         placement.percent = 65
         placement.offset = 0.16
         needCenter = true
@@ -349,6 +345,10 @@ final class RallyCourt {
     func select(_ newMode: Mode) {
         stop()
         mode = newMode
+        if mode == .friend && placement.fittedDepth != 0.52 {
+            placement.resetFit()
+            place()
+        }
         log.event("mode_changed",tags:["mode":mode.rawValue])
         board?.isEnabled = mode == .wall
         score = "0 : 0"
@@ -382,6 +382,7 @@ final class RallyCourt {
     func start() {
         select(mode)
         playing = true
+        fitBeforeServe = mode != .friend && !trial
         startedAt = now
         nextStateAt = now
         log.event("play_start",["hand":hand ? 1:0,"size_pct":Double(placement.percent),
@@ -420,7 +421,10 @@ final class RallyCourt {
             }
             if active && practice == nil && room?.snapshot == nil { showIdlePaddle() }
             log.sample("simulation_gap_ms",(t-last)*1000)
-            if t-last>0.1 { log.event("simulation_clamp",["lost_ms":(t-last-0.1)*1000]) }
+            if t-last>0.1 {
+                resetSwing()
+                log.event("simulation_clamp",["lost_ms":(t-last-0.1)*1000])
+            }
             bank += min(t-last,0.1)
             last = t
             let atmosphereTime = Float(t.truncatingRemainder(dividingBy: 600))
@@ -444,8 +448,43 @@ final class RallyCourt {
                         resetSwing()
                         log.event("auto_rematch")
                     }
-                    let frame = practice.step(waitForSwing:swingAssist && !trial)
-                    if awaitingSwing != practice.waitingForSwing { awaitingSwing = practice.waitingForSwing }
+                    if fitBeforeServe && hand, let rest = timeline.restingBlade(now:t) {
+                        fitBeforeServe = false
+                        if placement.fitReach(blade:rest) {
+                            // No ball is in play yet. Rebase the table once,
+                            // without moving the street, the hand or the viewer.
+                            scene?.rootEntity.position = placement.center
+                            resetSwing()
+                            handPose = nil
+                            lastTrackingTime = nil
+                            log.event("practice_fit",["edge_m":Double(placement.nearEdge)])
+                            continue
+                        }
+                    }
+                    let feed = hand && !trial ? timeline.feed(now:t,scale:placement.scale) : nil
+                    // Wait only before the initial launch, never during a rally.
+                    let preparing = !trial && practice.snapshot.tick == 0 && feed == nil
+                        && pending <= t && t - (startedAt ?? t) < 1.2
+                    if awaitingSwing != preparing { awaitingSwing = preparing }
+                    if preparing { continue }
+                    fitBeforeServe = false
+                    let end = t - bank - TimedPaddle.delay
+                    let before = practice.snapshot
+                    var contact: TimedPaddle.Contact?
+                    if hand && !trial && before.ready == .left && pending <= t {
+                        contact = timeline.contact(ball:practice.currentBall,ending:end,scale:placement.scale,
+                                                   assist:edgeAssist,boost:mode == .wall && weakStrokeAssist)
+                    }
+                    let frame = practice.step(feed:feed,impact:contact?.impact)
+                    if let contact, frame.events.contains("hit-left") {
+                        logContact(contact,tick:frame.tick,stepEnd:end)
+                        swing.consume()
+                    }
+                    if let feed, frame.events.contains("serve-right") || frame.events.contains("hit-right") {
+                        log.event("targeted_feed",["target_x":Double(feed.target.x),
+                            "target_y":Double(feed.target.y),"target_z":Double(feed.target.z)],
+                            tags:["mode":mode.rawValue])
+                    }
                     if trial {
                         if frame.ready == .left && trialHits < 2 { requestReturn() }
                         if !frame.events.isEmpty && frame.events != ["settled"] {
@@ -493,6 +532,28 @@ final class RallyCourt {
         log.event("return_requested",tags:["input":trial ? "scripted":"button"])
     }
 
+    private func logContact(_ hit: TimedPaddle.Contact, tick: Int, stepEnd: Double) {
+        let face = hit.stroke.normal
+        let assisted = hit.correction > 0
+        let boost = mode == .wall && weakStrokeAssist
+        let at = stepEnd - 1.0/120 + Double(hit.impact.elapsed)
+        let metrics: [String:Double] = [
+            "tick":Double(tick),"accepted":1,"sweep":1,"reach_guided":assisted ? 1:0,
+            "impact_gap_m":Double(hit.correction),"contact_age_ms":(now-at)*1000,
+            "gap_physical_m":Double(hit.gap),"ball_x":Double(hit.position.x),
+            "ball_y":Double(hit.position.y),"ball_z":Double(hit.position.z),
+            "step_contact_ms":Double(hit.impact.elapsed)*1000,"bracket_ms":hit.sampleSpan*1000,
+            "speed_assist_enabled":boost ? 1:0,
+            "speed_boost_mps":boost ? Double(hit.stroke.weakStrokeBoost):0,
+            "face_yaw_deg":Double(atan2(face.z,face.x)*180 / .pi),
+            "face_pitch_deg":Double(asin(min(1,max(-1,face.y)))*180 / .pi),
+            "blade_speed_mps":Double(length(hit.stroke.velocity)),"angular_rad_s":Double(hit.angularSpeed),
+            "ball_speed_mps":Double(length(hit.incoming)),"out_forward_mps":Double(hit.impact.velocity.x),
+            "out_vertical_mps":Double(hit.impact.velocity.y),"out_lateral_mps":Double(hit.impact.velocity.z),
+            "out_spin_rad_s":Double(length(hit.impact.spin))]
+        log.event("contact",metrics,tags:["input":assisted ? "edge_assist":"hand","mode":mode.rawValue])
+    }
+
     private func render(_ frame: LocalMatch.Snapshot) {
         let time = now
         let p = frame.position
@@ -519,20 +580,9 @@ final class RallyCourt {
         let pose = tracked ?? readyPose
         var display = pose
         var assistedHit = false
-        if frame.events.contains("settled") { resetSwing() }
-        if tracked == nil { swing.consume(); impact = nil }
-        let guided = swing.guide(time:time,
-            incoming:frame.ready == .left && swingAssist && mode != .friend && !trial && tracked != nil,
-            ball:p,velocityX:frame.velocity.x,blade:pose.position,scale:placement.scale)
-        display.position = guided.position
+        // Local hand hits are resolved on the physics clock before render().
+        // Only button returns and the existing network path use planned shots.
         if frame.ready == .left {
-            let old = previous ?? pose
-            let from = simd_quatf(vector:old.orientation)
-            let to = simd_quatf(vector:pose.orientation)
-            let entry = tracked == nil ? nil : PaddleSweep.contact(ballStart:ball,ballEnd:p,
-                start:old.position,end:pose.position,from:from,to:to,
-                half:[0.082,0.09,0.008],radius:0.02)
-            let contact = entry != nil
             let gap = (p - pose.position) * placement.scale
             if tracked != nil {
                 log.sample("paddle_ball_gap_m",Double(length(p-pose.position)))
@@ -540,65 +590,31 @@ final class RallyCourt {
                 log.sample("gap_forward_m",Double(gap.x))
                 log.sample("gap_vertical_m",Double(gap.y))
                 log.sample("gap_lateral_m",Double(gap.z))
-                log.sample("armed_during_return",swing.armed(at:time) ? 1:0)
             }
-            let assisted = guided.hit && !contact && !button
-            if contact || button || assisted {
-                // A successful swept collision already establishes lateral overlap.
-                let z = button || assisted ? p.z : min(p.z+0.114,max(p.z-0.114,pose.position.z))
-                let accepted: Bool
-                var metrics = ["tick":Double(frame.tick),
-                    "ball_speed_mps":Double(length(frame.velocity)),"sweep":contact ? 1.0:0.0]
-                var face = SIMD3<Float>(1,0,0)
-                if mode == .wall, !button, let practice {
-                    let q = simd_slerp(from,to,entry ?? 1)
-                    let stroke = WallStroke(orientation:q,velocity:bladeMotion.velocity)
-                    face = stroke.normal
-                    // Reach only decides contact. The speed control applies independently
-                    // to weak physical strokes on either a direct or a guided contact.
-                    accepted = practice.strikeWall(lateral:z,stroke:stroke,speedAssist:weakStrokeAssist)
-                    metrics["reach_guided"] = assisted ? 1:0
-                    metrics["speed_assist_enabled"] = weakStrokeAssist ? 1:0
-                    metrics["speed_boost_mps"] = accepted && weakStrokeAssist ? Double(stroke.weakStrokeBoost):0
-                    metrics["face_yaw_deg"] = Double(atan2(face.z,face.x)*180 / .pi)
-                    metrics["face_pitch_deg"] = Double(asin(min(1,max(-1,face.y)))*180 / .pi)
-                    metrics["blade_speed_mps"] = Double(length(stroke.velocity))
-                    if accepted {
-                        let outgoing = practice.snapshot
-                        metrics["out_forward_mps"] = Double(outgoing.velocity.x)
-                        metrics["out_vertical_mps"] = Double(outgoing.velocity.y)
-                        metrics["out_lateral_mps"] = Double(outgoing.velocity.z)
-                        metrics["out_spin_rad_s"] = Double(length(outgoing.spin))
-                    }
-                } else {
-                    let aim = max(-0.5,min(0.5,-z*0.6))
-                    accepted = (practice?.strike(lateral:z,aim:aim,pace:1.05) ??
+            let old = previous ?? pose
+            let networkHit = mode == .friend && tracked != nil && PaddleSweep.contact(
+                ballStart:ball,ballEnd:p,start:old.position,end:pose.position,
+                from:simd_quatf(vector:old.orientation),to:simd_quatf(vector:pose.orientation),
+                half:TimedPaddle.half,radius:LocalMatch.court.radius) != nil
+            if button || networkHit {
+                let z = button ? p.z : min(p.z+0.114,max(p.z-0.114,pose.position.z))
+                let aim = max(-0.5,min(0.5,-z*0.6))
+                let accepted = (practice?.strike(lateral:z,aim:aim,pace:1.05) ??
                                 room?.strike(lateral:z,aim:aim,pace:1.05)) == true
-                }
-                metrics["accepted"] = accepted ? 1:0
+                var metrics = ["tick":Double(frame.tick),"accepted":accepted ? 1.0:0,
+                               "ball_speed_mps":Double(length(frame.velocity)),"sweep":networkHit ? 1:0]
                 if button, let tap=lastTap { metrics["wait_ms"]=(time-tap)*1000 }
                 if tracked != nil { metrics["gap_physical_m"] = Double(length(gap)) }
-                if assisted { metrics["impact_gap_m"] = Double(length(p-guided.position)*placement.scale) }
-                let input = button ? (trial ? "scripted":"button") : (assisted ? "swing_assist":"hand")
-                log.event("contact",metrics,tags:["input":input])
+                log.event("contact",metrics,tags:["input":button ? (trial ? "scripted":"button") : "hand"])
                 if accepted {
-                    swing.consume()
-                    if assisted || button { impact = (time,p-face*0.024) }
                     lastTap=nil
                     pending = 0
                     assistedHit = button
                 }
             }
         }
-        let predicted = assistance.update(tick:frame.tick,ball:p,velocity:frame.velocity,didReturn:assistedHit)
-        if tracked == nil { display.position = predicted }
-        // The blade meets the ball, then blends back to the current grip.
-        // This display pose never feeds the next swept collision.
-        if tracked != nil, let impact {
-            let u = min(1,max(0,Float(time-impact.time)/0.19))
-            let blend = 1 - u*u*(3-2*u)
-            display.position += (impact.point + SIMD3<Float>(0.14*u,0.07*u,0) - display.position)*blend
-            if u >= 1 { self.impact = nil }
+        if tracked == nil && (!hand || trial || mode == .friend) {
+            display.position = assistance.update(tick:frame.tick,ball:p,velocity:frame.velocity,didReturn:assistedHit)
         }
         monitorPaddle = display.position
         for event in frame.events where ["hit-left","hit-right","table","net","practiceWall","edge","floor"].contains(event) {
@@ -617,7 +633,24 @@ final class RallyCourt {
         }
         var renderedBall = TableTennisPose(position:p)
         if mode == .wall, let practice { renderedBall.orientation = practice.wallOrientation.vector }
+        // Keep the visible ball on the current clock while waiting for measured
+        // hand samples. This copy cannot score points or advance the real ball.
+        if hand && !trial, let practice, frame.phase == .playing, !pauseForPosition {
+            var preview = practice.currentBall
+            for _ in 0..<TimedPaddle.historySteps {
+                let result = preview.step(dt:LocalMatch.dt)
+                if result.didStop || (mode == .bot && preview.position.x > 0.82 && preview.velocity.x > 0) { break }
+            }
+            renderedBall.position = preview.position
+            renderedBall.orientation = preview.orientation.vector
+        }
         scene?.apply(.init(time:time,ball:renderedBall,leftPaddle:display,rightPaddleVisible:false))
+    }
+
+    private func reliable(_ hand: HandAnchor) -> Bool {
+        guard hand.isTracked, let skeleton = hand.handSkeleton else { return false }
+        return skeleton.joint(.forearmWrist).isTracked && skeleton.joint(.indexFingerKnuckle).isTracked &&
+            skeleton.joint(.middleFingerKnuckle).isTracked && skeleton.joint(.ringFingerKnuckle).isTracked
     }
 
     // One serial caller on the main actor. Sample one step into the future and
@@ -625,13 +658,6 @@ final class RallyCourt {
     private func measurePrediction(hands: HandTrackingProvider, model: TableTennisExperienceModel,
                                    anchor: HandAnchor, pose: TableTennisExperienceModel.MountedHandPose,
                                    captured: Double) {
-        func reliable(_ hand: HandAnchor) -> Bool {
-            guard hand.isTracked, let skeleton = hand.handSkeleton else { return false }
-            return skeleton.joint(.forearmWrist).isTracked &&
-                skeleton.joint(.indexFingerKnuckle).isTracked &&
-                skeleton.joint(.middleFingerKnuckle).isTracked &&
-                skeleton.joint(.ringFingerKnuckle).isTracked
-        }
         func sample(_ input: TableTennisExperienceModel.MountedHandPose) -> HandPredictionProbe.Pose {
             .init(blade:input.palmPosition + input.fingerAxis * (0.115 * placement.scale),
                   normal:input.faceNormal)
@@ -676,7 +702,7 @@ final class RallyCourt {
         let session = ARKitSession()
         defer {
             session.stop()
-            predictionProbe = .init()
+            resetSwing()
             hand = false
             handPose = nil
             practice?.setHandAccess(false)
@@ -730,15 +756,16 @@ final class RallyCourt {
                 // Let the first intentional stroke select the paddle. Manual
                 // selection and a rally already underway always keep their side.
                 let tick = now
-                guard automaticHand, awaitingSwing, !pauseForPosition, !swing.armed(at:tick),
-                      anchor.isTracked, abs(tick-event.timestamp) < 0.09,
+                guard automaticHand, mode != .friend, !pauseForPosition,
+                      awaitingSwing || !handIsTracked || tick-lastHand > 0.20,
+                      reliable(anchor), abs(tick-anchor.timestamp) < 0.09,
                       let other = model.mountedHandPose(from:anchor) else {
                     otherSwing.consume()
                     continue
                 }
-                otherSwing.observe(time:event.timestamp,
+                otherSwing.observe(time:anchor.timestamp,
                     position:placement.local(other.palmPosition)*placement.scale)
-                guard otherSwing.armed(at:tick) else { continue }
+                guard otherSwing.armed(at:tick) || !handIsTracked else { continue }
                 let first = otherSwing
                 useLeft.toggle()
                 changeHand()
@@ -755,44 +782,47 @@ final class RallyCourt {
                 lastTrackingTime = nil
                 handPose = nil
                 previous = nil
-                bladeMotion = .init()
-                predictionProbe = .init()
-                swing.consume()
-                impact = nil
+                resetSwing()
                 continue
             }
             let received = now
-            let captured = event.timestamp
-            if !handIsTracked {
-                log.event("hand_acquired")
-                gripStatus=useLeft ? "Left paddle attached" : "Right paddle attached"
-            }
-            handIsTracked = true
+            let captured = mode == .friend ? event.timestamp : anchor.timestamp
             if let previousTime = lastAnchorTime, captured > previousTime {
                 log.sample("hand_gap_ms",(captured-previousTime)*1000)
             }
             let age = received-captured
             if age >= 0, age < 10 { log.sample("anchor_delivery_ms",age*1000) }
-            if mode == .wall {
-                guard abs(age) < 0.09 else {
-                    bladeMotion = .init()
-                    predictionProbe = .init()
+            let center = placement.paddle(grip:pose.palmPosition,direction:pose.fingerAxis)
+            let orientation = placement.rotation.inverse * pose.orientation
+            if mode != .friend {
+                guard age >= -0.005, age <= 0.065, reliable(anchor), !pauseForPosition else {
+                    resetSwing()
                     handPose = nil
                     previous = nil
-                    swing.consume()
+                    lastTrackingTime = nil
+                    if handIsTracked && !pauseForPosition {
+                        gripStatus = "Keep your paddle hand visible"
+                        handIsTracked = false
+                    }
+                    log.sample("hand_rejected",1)
                     continue
                 }
-                let blade = pose.palmPosition + pose.fingerAxis * (0.115 * placement.scale)
-                bladeMotion.sample(time:captured,blade:placement.rotation.inverse.act(blade))
-                measurePrediction(hands:hands,model:model,anchor:anchor,pose:pose,captured:captured)
+                if let lastAnchorTime, captured <= lastAnchorTime { continue }
+                timeline.observe(time:captured,position:center,orientation:orientation,scale:placement.scale)
+                if mode == .wall {
+                    measurePrediction(hands:hands,model:model,anchor:anchor,pose:pose,captured:event.timestamp)
+                }
             }
-            let center = placement.paddle(grip:pose.palmPosition,direction:pose.fingerAxis,
-                                          assisted:swingAssist && !trial && mode != .friend)
+            if !handIsTracked {
+                log.event("hand_acquired")
+                gripStatus=useLeft ? "Left paddle attached" : "Right paddle attached"
+            }
+            handIsTracked = true
             if let previousTime=lastTrackingTime, let handPose, captured>previousTime {
                 let distance=length(center-handPose.position)*placement.scale
                 log.sample("paddle_speed_mps",Double(distance)/(captured-previousTime))
             }
-            if swingAssist && !trial && mode != .friend && playing && rematchAt == nil && !pauseForPosition {
+            if !trial && mode != .friend && playing && rematchAt == nil && !pauseForPosition {
                 let wasArmed = swing.armed(at:received)
                 let palm = placement.local(pose.palmPosition) * placement.scale
                 if abs(age) < 0.09 {
@@ -805,8 +835,7 @@ final class RallyCourt {
             }
             lastAnchorTime = captured
             lastTrackingTime=captured
-            handPose = .init(position:center,
-                             orientation:placement.rotation.inverse * pose.orientation)
+            handPose = .init(position:center,orientation:orientation)
             lastHand = received
         }
     }
@@ -899,16 +928,13 @@ struct RallyControls: View {
                 }.pickerStyle(.segmented).frame(width:236)
                 Text(court.gripStatus).font(.callout)
             }
-            if court.mode == .wall {
+            if court.mode != .friend {
                 HStack {
-                    Toggle("Reach assist",isOn:$court.swingAssist)
-                    Toggle("Weak stroke boost",isOn:$court.weakStrokeAssist)
+                    Toggle("Edge assist",isOn:$court.edgeAssist)
+                    if court.mode == .wall { Toggle("Weak stroke boost",isOn:$court.weakStrokeAssist) }
                 }.toggleStyle(.button)
             }
             HStack {
-                if court.mode == .bot {
-                    Toggle("Swing assist",isOn:$court.swingAssist).toggleStyle(.button)
-                }
                 Button(court.playing ? "Restart" : court.mode == .friend ? "Host" : "Serve") { court.start() }
                 Button("Return") { court.requestReturn() }.disabled(!court.playing).buttonStyle(.borderedProminent)
             }

@@ -9,7 +9,7 @@ import simd
             let head = SIMD3<Float>(1.3,1.6,-0.8)
             let feet = SIMD3<Float>(head.x,0,head.z)
             for size in stride(from:40,through:110,by:5) {
-                for offset: Float in [-0.1,0,0.52,1.3] {
+                for offset: Float in [-0.1,0,0.16,0.52,1.3] {
                     var court = CourtPlacement(percent:size,offset:offset)
                     court.align(head:head,forward:direction)
                     let near = feet + direction*court.nearEdge + [0,0.76,0]
@@ -17,8 +17,21 @@ import simd
                     for side:Float in [-1,1] {
                         let palm = feet + direction*0.52 + SIMD3<Float>(0,1,0) +
                             court.facing.act([side*0.18,0,0])
-                        let short = court.paddle(grip:palm-direction*0.18,direction:[0,1,0],assisted:true)
-                        precondition(abs(short.x+1.37)<0.0001)
+                        let short = court.paddle(grip:palm-direction*0.18,direction:[0,1,0])
+                        precondition(abs((short.x+1.37)*court.scale+0.18)<0.0001)
+                        var fitted = court
+                        _ = fitted.fitReach(blade:short)
+                        let hand = fitted.paddle(grip:palm-direction*0.18,direction:[0,1,0])
+                        let before = court.center + court.rotation.act(short*court.scale)
+                        let after = fitted.center + fitted.rotation.act(hand*fitted.scale)
+                        precondition(distance(before,after) < 0.0001 && fitted.nearEdge >= 0.42)
+                        // At the closest zoom setting the 42 cm minimum takes priority.
+                        let expected = max(0.42,0.38 + offset)
+                        precondition(abs(fitted.nearEdge-expected) < 0.0001)
+                        if offset >= 0.16 { precondition((hand.x+1.37)*fitted.scale >= -0.041) }
+                        precondition(!fitted.fitReach(blade:hand))
+                        fitted.resetFit()
+                        precondition(fitted.nearEdge == court.nearEdge)
                         let blade = court.paddle(grip:palm,direction:[0,1,0])
                         precondition(abs(blade.x+1.37)<0.0001 && abs(blade.z*court.scale-0.18*side)<0.0001)
                         let grip = court.rotation.act((blade-[0,0.115,0])*court.scale) + court.center

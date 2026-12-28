@@ -9,7 +9,7 @@ swiftc -emit-library -emit-module -module-name BouncyBallCore \
     -emit-module-path "$out/BouncyBallCore.swiftmodule" -o "$out/libBouncyBallCore.dylib"
 swiftc -I "$out" -L "$out" -lBouncyBallCore \
     BouncyBall/Physics/TableTennisPhysicsController*.swift \
-    BouncyBall/Shared/{LocalMatch,TableTennisRallyPlanner,PracticeSession}.swift \
+    BouncyBall/Shared/{LocalMatch,TableTennisRallyPlanner,PracticeFeed,PracticeSession}.swift \
     experiments/vision-engine-ab/eval/ReachChecks.swift -o "$out/reach"
 "$out/reach"
 swiftc -I "$out" -L "$out" -lBouncyBallCore \
@@ -19,14 +19,25 @@ swiftc -I "$out" -L "$out" -lBouncyBallCore \
 "$out/placement"
 swiftc -whole-module-optimization -I "$out" -L "$out" -lBouncyBallCore \
     BouncyBall/Physics/{PaddleSweep,TableTennisPhysicsController*}.swift \
-    BouncyBall/Shared/{LocalMatch,TableTennisRallyPlanner,PracticeSession}.swift \
+    BouncyBall/Shared/{LocalMatch,TableTennisRallyPlanner,PracticeFeed,PracticeSession}.swift \
     BouncyBall/visionOS/WallStroke.swift experiments/vision-engine-ab/eval/WallChecks.swift -o "$out/wall"
 "$out/wall"
 swiftc -whole-module-optimization -I "$out" -L "$out" -lBouncyBallCore \
     BouncyBall/Physics/{PaddleSweep,TableTennisPhysicsController*}.swift \
-    BouncyBall/Shared/{LocalMatch,TableTennisRallyPlanner,PracticeSession}.swift \
+    BouncyBall/Shared/{LocalMatch,TableTennisRallyPlanner,PracticeFeed,PracticeSession}.swift \
     BouncyBall/visionOS/WallStroke.swift experiments/vision-engine-ab/eval/WallMatrix.swift -o "$out/matrix"
 "$out/matrix"
 swiftc -whole-module-optimization BouncyBall/visionOS/HandPredictionProbe.swift \
     experiments/vision-engine-ab/eval/PredictionChecks.swift -o "$out/prediction"
 "$out/prediction"
+swiftc -O -whole-module-optimization -I "$out" -L "$out" -lBouncyBallCore \
+    BouncyBall/Physics/TableTennisPhysicsController*.swift \
+    BouncyBall/Shared/{LocalMatch,TableTennisRallyPlanner,PracticeFeed}.swift \
+    experiments/vision-engine-ab/eval/FeedChecks.swift -o "$out/feed"
+"$out/feed"
+swiftc -whole-module-optimization -I "$out" -L "$out" -lBouncyBallCore \
+    BouncyBall/Physics/{PaddleSweep,TableTennisPhysicsController*}.swift \
+    BouncyBall/Shared/{CourtPlacement,LocalMatch,TableTennisRallyPlanner,PracticeFeed,PracticeSession}.swift \
+    BouncyBall/visionOS/{TimedPaddle,WallStroke}.swift \
+    experiments/vision-engine-ab/eval/TrackedChecks.swift -o "$out/tracked"
+"$out/tracked"
