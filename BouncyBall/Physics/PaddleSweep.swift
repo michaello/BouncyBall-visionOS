@@ -15,10 +15,31 @@ enum PaddleAssist: String, CaseIterable {
 enum PaddleSweep {
     typealias Vector = SIMD3<Float>
 
-    // Distance to the uninflated box preserves rounded sphere contacts at
+    // Nearest point on an extruded ellipse. Outside the rim the distance
+    // multiplier is monotone, so the normal projection has a unique root.
+    static func nearestOnBlade(_ local: Vector, half: Vector) -> Vector {
+        var p = SIMD2(local.x, local.y)
+        let axes = SIMD2(half.x,half.y)
+        if length_squared(p/axes) > 1 {
+            let r2 = axes*axes
+            let weighted = p*axes
+            var lambda: Float = 0
+            for _ in 0..<10 {
+                let denom = r2 + SIMD2(repeating:lambda)
+                let x = weighted/denom
+                let error = length_squared(x)-1
+                if error <= 0.0000005 { break }
+                lambda += error/(2*dot(x,x/denom))
+            }
+            p *= r2/(r2 + SIMD2(repeating:lambda))
+        }
+        return [p.x,p.y,min(half.z,max(-half.z,local.z))]
+    }
+
+    // Distance to the uninflated shape preserves rounded sphere contacts at
     // edges. Relative travel plus rotational arc bounds closure over a frame.
     static func contact(ballStart: Vector, ballEnd: Vector, start: Vector, end: Vector,
-                        from: simd_quatf, to: simd_quatf, half: Vector, radius: Float) -> Float? {
+                        from: simd_quatf, to: simd_quatf, half: Vector, radius: Float, oval: Bool = false) -> Float? {
         let a = ballStart - start
         let b = ballEnd - end
         let travel = b - a
@@ -29,6 +50,7 @@ enum PaddleSweep {
         func gap(_ t: Float) -> Float {
             let q = simd_normalize(simd_slerp(from, to, t))
             let local = q.inverse.act(a + t * travel)
+            if oval { return length(local-nearestOnBlade(local,half:half))-radius }
             return length(simd_max(abs(local) - half, .zero)) - radius
         }
         let tolerance: Float = 0.0000001

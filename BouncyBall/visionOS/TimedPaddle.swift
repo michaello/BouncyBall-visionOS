@@ -1,5 +1,8 @@
 import Foundation
 import simd
+#if canImport(TableTennisPresentation)
+import TableTennisPresentation
+#endif
 
 /// Hand observations use the same monotonic clock as the 120 Hz court. Keep
 /// five steps of history for the observed 20-32 ms delivery plus one 10 ms sample.
@@ -8,7 +11,7 @@ struct TimedPaddle {
     static let historySteps = 5
     static let delay = Double(historySteps) / 120
     static let edgeAllowance: Float = 0.03
-    static let half = V(0.082,0.09,0.008)
+    static let half = PracticeBlade.half
 
     struct Pose {
         let time: Double
@@ -98,7 +101,7 @@ struct TimedPaddle {
             if distance(x0,p0) > length(Self.half) + radius + margin + distance(x0,x1) + distance(p0,p1) { continue }
             func sweep(_ extensionSize: Float) -> Float? {
                 PaddleSweep.contact(ballStart:x0,ballEnd:x1,start:p0,end:p1,from:q0,to:q1,
-                    half:Self.half + V(extensionSize,extensionSize,0),radius:radius)
+                    half:Self.half + V(extensionSize,extensionSize,0),radius:radius,oval:true)
             }
             let direct = sweep(0)
             guard let fraction = direct ?? (assist ? sweep(margin) : nil) else { continue }
@@ -114,7 +117,7 @@ struct TimedPaddle {
             let center = p0 + (p1-p0)*fraction
             let relative = state.position-center
             let local = q.inverse.act(relative)
-            let nearest = simd_clamp(local,-Self.half,Self.half)
+            let nearest = PaddleSweep.nearestOnBlade(local,half:Self.half)
             let correction = direct == nil ? length(SIMD2(local.x-nearest.x,local.y-nearest.y))*scale : 0
             guard correction <= Self.edgeAllowance + 1e-6 else { continue }
 

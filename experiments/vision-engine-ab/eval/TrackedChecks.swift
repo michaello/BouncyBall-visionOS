@@ -9,6 +9,7 @@ enum TrackedChecks {
     static let dt = 1.0/120
 
     static func main() {
+        geometry()
         targeting()
         fittedDrives()
         timing()
@@ -19,6 +20,30 @@ enum TrackedChecks {
         let peak = drop.peakHeights.dropFirst().first ?? 0
         precondition((0.22...0.24).contains(peak))
         print("30 cm table drop rebound",peak*100,"cm")
+    }
+
+    static func geometry() {
+        var total = 0
+        for i in -16...16 {
+            for j in -16...16 {
+                let x = Float(i)/16, y = Float(j)/16
+                if x*x+y*y > 1 { continue }
+                let center = V(-1,0.32,0)
+                let ball = Ball(configuration:LocalMatch.court,
+                    position:center + V(0,PracticeBlade.rubberY+y*PracticeBlade.rubber.y,x*PracticeBlade.rubber.x),
+                    velocity:[-1,0,0])
+                var hand = TimedPaddle()
+                for k in -2...2 {
+                    let t = Float(k)*0.01
+                    hand.observe(time:1+Double(t),position:center+V(-0.036+t*4,0,0),orientation:flat,scale:0.65)
+                }
+                precondition(hand.contact(ball:ball,ending:1+dt,scale:0.65,assist:false,boost:false) != nil)
+                total += 1
+            }
+        }
+        let corner = V(0.079,0.083,0)
+        precondition(distance(corner,PaddleSweep.nearestOnBlade(corner,half:TimedPaddle.half)) > 0.02)
+        print("Direct rubber crossings:",total,"including perimeter, empty corner rejected")
     }
 
     static func targeting() {
@@ -37,7 +62,7 @@ enum TrackedChecks {
                             let f = session.step(feed:adaptive ? .init(blade:target,scale:scale) : nil)
                             if f.events.contains("settled") { break }
                             if f.ready == .left, PaddleSweep.contact(ballStart:last.position,ballEnd:f.position,
-                                start:drive,end:drive,from:flat,to:flat,half:TimedPaddle.half,radius:0.02) != nil {
+                                start:drive,end:drive,from:flat,to:flat,half:TimedPaddle.half,radius:0.02,oval:true) != nil {
                                 if adaptive { adapted += 1 } else { fixed += 1 }
                                 break
                             }
@@ -70,8 +95,10 @@ enum TrackedChecks {
                         let f = reference.step(feed:feed)
                         if f.position.x <= feed.target.x { arrival = Double(tick)*dt; break }
                     }
-                    let distance = (feed.target.x-rest.x-0.028)*court.scale
-                    precondition((0.04...0.083).contains(distance))
+                    let distance = (feed.target.x-rest.x-0.02-PracticeBlade.half.z)*court.scale
+                    // The near-edge clamp leaves 30 mm on the table. Subtract actual contact depth.
+                    let maxDrive = 0.08 + (0.03 - LocalMatch.court.radius - PracticeBlade.half.z)*court.scale
+                    precondition((0.04...(maxDrive+0.0001)).contains(distance))
                     let begin = arrival! - Double(distance)
                     let game = PracticeSession(mode:.wall)
                     var hand = TimedPaddle()
@@ -122,7 +149,7 @@ enum TrackedChecks {
             for j in -4...8 {
                 let t = 40_000 + Double(j)/100 + Double(run%13)*0.00076
                 guard t+delivery <= now else { continue }
-                let x = hitBall.position.x - 0.028 + (Float(t-40_000)-expected)*speed/scale
+                let x = hitBall.position.x - 0.02 - PracticeBlade.half.z + (Float(t-40_000)-expected)*speed/scale
                 hand.observe(time:t,position:[x,0.32,0],orientation:flat,scale:scale)
             }
             let time = now - Double(run%4)*dt - TimedPaddle.delay
@@ -150,8 +177,8 @@ enum TrackedChecks {
             hand.contact(ball:ball,ending:1+dt,scale:1,assist:assist,boost:false)
         }
         let direct = hit(moving(0),false)!
-        let assisted = hit(moving(0.108))!
-        precondition(hit(moving(0.108),false) == nil && abs(assisted.correction-0.026) < 0.0001)
+        let assisted = hit(moving(0.106))!
+        precondition(hit(moving(0.106),false) == nil && abs(assisted.correction-0.026) < 0.0001)
         precondition(distance(direct.impact.velocity,assisted.impact.velocity) < 0.0001)
         precondition(distance(direct.impact.spin,assisted.impact.spin) < 0.0001)
         for gap: Float in [0.113,0.36,0.90] { precondition(hit(moving(gap)) == nil) }

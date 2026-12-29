@@ -258,6 +258,18 @@ public final class TableTennisSceneRenderer {
         rootEntity.addChild(netRoot)
     }
 
+    @discardableResult
+    public static func installBlade(on player: Entity) async throws -> Entity {
+        if let installed = player.findEntity(named:"AB Blade") { return installed }
+        let blade = try await Entity(named:"AuthoredPaddle",in:realityKitContentBundle)
+        blade.name = "AB Blade"
+        player.children.removeAll()
+        player.addChild(blade)
+        blade.scale *= 2 * PracticeBlade.half.x / blade.visualBounds(relativeTo:player).extents.x
+        blade.position.y -= PracticeBlade.pivotY
+        return blade
+    }
+
     private func buildPaddles() {
         leftPaddleEntity = makePaddle(name: "Left Paddle", material: resources.leftPaddleMaterial)
         rightPaddleEntity = makePaddle(name: "Right Paddle", material: resources.rightPaddleMaterial)
@@ -270,17 +282,17 @@ public final class TableTennisSceneRenderer {
         root.name = name
         let blade = ModelEntity(mesh: resources.mesh(.paddleBlade, configuration: configuration), materials: [material])
         blade.name = "Paddle Blade"
-        blade.scale = SIMD3<Float>(0.16, 0.19, 0.012)
-        blade.position.y = 0.085
+        blade.scale = PracticeBlade.half
         root.addChild(blade)
         let rubber = ModelEntity(mesh: resources.mesh(.paddleRubber, configuration: configuration), materials: [material])
         rubber.name = "Paddle Rubber"
-        rubber.scale = SIMD3<Float>(0.153, 0.183, 0.013)
-        rubber.position = SIMD3<Float>(0, 0.085, 0.003)
+        rubber.scale = PracticeBlade.rubber
+        rubber.position = [0, PracticeBlade.rubberY, PracticeBlade.half.z - PracticeBlade.rubber.z]
         root.addChild(rubber)
         let handle = ModelEntity(mesh: resources.mesh(.paddleHandle, configuration: configuration), materials: [resources.paddleWoodMaterial])
         handle.name = "Paddle Handle"
-        handle.position.y = -0.105
+        handle.scale = [0.62,0.49,0.63]
+        handle.position.y = -PracticeBlade.gripToCenter
         root.addChild(handle)
         root.components.set(GroundingShadowComponent(castsShadow: configuration.showsGrounding))
         return root

@@ -144,6 +144,10 @@ final class RallyCourt {
         config.targetSurface = .hidden
         config.showsRobot = false
         let renderer = TableTennisSceneRenderer(configuration:config)
+        if let player = renderer.rootEntity.findEntity(named:"Left Paddle") {
+            do { try await TableTennisSceneRenderer.installBlade(on:player) }
+            catch { log.event("blade_fallback",["code":Double((error as NSError).code)]) }
+        }
         if let venue {
             do { try await venue.dressCourt(renderer.rootEntity) }
             catch {
@@ -595,7 +599,7 @@ final class RallyCourt {
             let networkHit = mode == .friend && tracked != nil && PaddleSweep.contact(
                 ballStart:ball,ballEnd:p,start:old.position,end:pose.position,
                 from:simd_quatf(vector:old.orientation),to:simd_quatf(vector:pose.orientation),
-                half:TimedPaddle.half,radius:LocalMatch.court.radius) != nil
+                half:TimedPaddle.half,radius:LocalMatch.court.radius,oval:true) != nil
             if button || networkHit {
                 let z = button ? p.z : min(p.z+0.114,max(p.z-0.114,pose.position.z))
                 let aim = max(-0.5,min(0.5,-z*0.6))

@@ -38,6 +38,6 @@ swiftc -O -whole-module-optimization -I "$out" -L "$out" -lBouncyBallCore \
 swiftc -whole-module-optimization -I "$out" -L "$out" -lBouncyBallCore \
     BouncyBall/Physics/{PaddleSweep,TableTennisPhysicsController*}.swift \
     BouncyBall/Shared/{CourtPlacement,LocalMatch,TableTennisRallyPlanner,PracticeFeed,PracticeSession}.swift \
-    BouncyBall/visionOS/{TimedPaddle,WallStroke}.swift \
+    Packages/RealityKitContent/Sources/TableTennisPresentation/PracticeBlade.swift BouncyBall/visionOS/{TimedPaddle,WallStroke}.swift \
     experiments/vision-engine-ab/eval/TrackedChecks.swift -o "$out/tracked"
 "$out/tracked"

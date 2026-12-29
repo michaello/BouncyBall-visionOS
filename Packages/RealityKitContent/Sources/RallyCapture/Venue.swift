@@ -2,6 +2,7 @@ import AppKit
 import ImageIO
 import RealityKit
 import RealityKitContent
+import TableTennisPresentation
 import simd
 
 typealias V = SIMD3<Float>
@@ -385,7 +386,7 @@ private enum StreetError: Error {
             return sweep + emboss + max(0,freckles)*0.39
         }
         let stipple = veil(texture,[0.23,0.006,0.036],0.63)
-        let ratio: Float = 0.16/0.15
+        let ratio = PracticeBlade.ratio
         let mesh = MeshResource.generatePlane(width: 0.144*ratio, height: 0.145*ratio)
         for side: Float in [-1,1] {
             let layer = ModelEntity(mesh: mesh, materials: [stipple])
@@ -396,13 +397,7 @@ private enum StreetError: Error {
 
     /// Both engines use the center of the hitting face as the tracked pivot.
     static func installBlade(on player: Entity) async throws -> Entity {
-        let blade = try await Entity(named: "AuthoredPaddle", in: realityKitContentBundle)
-        blade.name = "AB Blade"
-        player.children.removeAll()
-        player.addChild(blade)
-        blade.scale *= 0.16 / blade.visualBounds(relativeTo: player).extents.x
-        blade.position.y -= 0.029 * 0.16 / 0.15
-        return blade
+        try await TableTennisSceneRenderer.installBlade(on:player)
     }
 
     func dressCourt(_ court: Entity) async throws {

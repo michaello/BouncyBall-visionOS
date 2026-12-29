@@ -24,6 +24,20 @@ import simd
               let hand = game.rootEntity.findEntity(named: "Left Paddle"),
               let blade = hand.findEntity(named: "AB Blade") else { throw Invalid.fallback }
         let bounds = blade.visualBounds(relativeTo: hand)
+        // Catch authoring changes that would silently separate the rendered
+        // grip, rubber and physics pivot.
+        guard abs(bounds.extents.x - 2*PracticeBlade.half.x) < 0.0001,
+              let grip = blade.findEntity(named:"Front_ergonomic_handle_scale"),
+              abs(grip.visualBounds(relativeTo:hand).center.y + PracticeBlade.gripToCenter) < 0.0001
+        else { throw Invalid.input }
+        for name in ["Red_forehand_rubber","Black_backhand_rubber"] {
+            guard let rubber = blade.findEntity(named:name) else { throw Invalid.input }
+            let face = rubber.visualBounds(relativeTo:hand)
+            guard distance(face.extents,PracticeBlade.rubber*2) < 0.0001,
+                  abs(face.center.y-PracticeBlade.rubberY) < 0.0001,
+                  abs(abs(face.center.z)+face.extents.z/2-PracticeBlade.half.z) < 0.0001
+            else { throw Invalid.input }
+        }
         let shape = ["width":bounds.extents.x,"bottom":bounds.min.y,"height":bounds.extents.y]
         try JSONEncoder().encode(shape).write(to: dir.appendingPathComponent("blade.json"))
         var trace = "view,tick,x,y,radius,visible,core,ms\n"
