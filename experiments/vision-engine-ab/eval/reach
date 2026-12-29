@@ -7,6 +7,29 @@ trap 'rm -rf "$out"' EXIT
 swiftc -emit-library -emit-module -module-name BouncyBallCore \
     Packages/BouncyBallCore/Sources/BouncyBallCore/*.swift \
     -emit-module-path "$out/BouncyBallCore.swiftmodule" -o "$out/libBouncyBallCore.dylib"
+swiftc -whole-module-optimization -I "$out" -L "$out" -lBouncyBallCore \
+    BouncyBall/Physics/{PaddleSweep,TableTennisPhysicsController*}.swift \
+    BouncyBall/Shared/{LocalMatch,TableTennisRallyPlanner,PracticeFeed,PracticeSession}.swift \
+    Packages/RealityKitContent/Sources/TableTennisPresentation/PracticeBlade.swift \
+    BouncyBall/visionOS/{TimedPaddle,WallStroke,MissedStroke}.swift \
+    experiments/vision-engine-ab/eval/MissChecks.swift -o "$out/misses"
+if [[ ${1:-} == --replay ]]; then
+    shift
+    if [[ $# -eq 0 ]]; then
+        set -- "$HOME/Library/Application Support/BouncyBall/Diagnostics/vision"
+    fi
+    python3 -B - "$@" <<'PYTHON' | "$out/misses" --replay
+import gzip, pathlib, sys
+for source in map(pathlib.Path,sys.argv[1:]):
+    for path in sorted(source.glob('*.jsonl')) if source.is_dir() else [source]:
+        with (gzip.open if path.suffix=='.gz' else open)(path,'rb') as stream:
+            for line in stream:
+                if b'"miss_' in line:
+                    sys.stdout.buffer.write(line)
+PYTHON
+    exit
+fi
+"$out/misses"
 swiftc -I "$out" -L "$out" -lBouncyBallCore \
     BouncyBall/Physics/TableTennisPhysicsController*.swift \
     BouncyBall/Shared/{LocalMatch,TableTennisRallyPlanner,PracticeFeed,PracticeSession}.swift \

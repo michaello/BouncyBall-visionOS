@@ -63,6 +63,32 @@ final class RallyCourt {
     @ObservationIgnored private var predictionProbe = HandPredictionProbe()
     @ObservationIgnored private var swing = SwingAssist()
     @ObservationIgnored private var timeline = TimedPaddle()
+    @ObservationIgnored private var capture = MissedStroke.Capture()
+    private(set) var lastMiss: MissedStroke?
+    private(set) var replayBegan: Double?
+
+    func toggleMissReplay() {
+        guard lastMiss != nil, playing, mode != .friend else { return }
+        replayBegan = replayBegan == nil ? now : nil
+        capture = .init()
+        pending = 0
+        lastTap = nil
+        resetSwing()
+    }
+
+    private func replayIfNeeded(time: Double) -> Bool {
+        guard let start = replayBegan, let lastMiss else { return false }
+        let i = Int((time-start)*30)
+        guard lastMiss.steps.indices.contains(i) else {
+            toggleMissReplay()
+            return false
+        }
+        let step = lastMiss.steps[i]
+        let pose = step.pose.map { TableTennisPose(position:$0.position,orientation:$0.orientation) }
+        scene?.apply(.init(time:time,ball:.init(position:step.ball),leftPaddle:pose ?? readyPose,
+                           leftPaddleVisible:pose != nil,rightPaddleVisible:false))
+        return true
+    }
     @ObservationIgnored private var fitBeforeServe = false
     @ObservationIgnored private var rematchAt: Double?
     private func resetSwing() {
@@ -309,6 +335,8 @@ final class RallyCourt {
     }
 
     func place() {
+        capture = .init()
+        replayBegan = nil
         scene?.rootEntity.transform = Transform(scale:.init(repeating:placement.scale),
             rotation:placement.rotation,translation:placement.center)
         venue?.root.orientation = placement.rotation
@@ -323,6 +351,7 @@ final class RallyCourt {
     }
 
     func changeHand() {
+        capture = .init()
         resetSwing()
         handPose = nil
         previous = nil
@@ -362,6 +391,9 @@ final class RallyCourt {
     }
 
     func stop() {
+        capture = .init()
+        lastMiss = nil
+        replayBegan = nil
         if let startedAt {
             log.event("play_stop",["seconds":now-startedAt],tags:["mode":mode.rawValue])
         }
@@ -427,6 +459,7 @@ final class RallyCourt {
             log.sample("simulation_gap_ms",(t-last)*1000)
             if t-last>0.1 {
                 resetSwing()
+                capture = .init()
                 log.event("simulation_clamp",["lost_ms":(t-last-0.1)*1000])
             }
             bank += min(t-last,0.1)
@@ -437,6 +470,10 @@ final class RallyCourt {
             updateMarket?(atmosphereTime)
             #endif
             var steps = 0
+            if replayIfNeeded(time:t) {
+                bank = 0
+                continue
+            }
             while bank >= 1.0/120 {
                 steps += 1
                 bank -= 1.0/120
@@ -476,10 +513,19 @@ final class RallyCourt {
                     let before = practice.snapshot
                     var contact: TimedPaddle.Contact?
                     if hand && !trial && before.ready == .left && pending <= t {
+                        capture.append(practice.currentBall,hand:timeline,ending:end,moving:swing.armed(at:t),
+                                       assist:edgeAssist,boost:mode == .wall && weakStrokeAssist)
                         contact = timeline.contact(ball:practice.currentBall,ending:end,scale:placement.scale,
                                                    assist:edgeAssist,boost:mode == .wall && weakStrokeAssist)
                     }
                     let frame = practice.step(feed:feed,impact:contact?.impact)
+                    if frame.events.contains("hit-left") || frame.events.contains("settled") {
+                        let missed = hand && !trial && pending <= t && !frame.events.contains("hit-left")
+                        if let clip = capture.finish(missed:missed,scale:placement.scale,wall:mode == .wall,left:useLeft) {
+                            lastMiss = clip
+                            clip.record { log.event($0,$1,tags:$2) }
+                        }
+                    }
                     if let contact, frame.events.contains("hit-left") {
                         logContact(contact,tick:frame.tick,stepEnd:end)
                         swing.consume()
@@ -812,7 +858,7 @@ final class RallyCourt {
                     continue
                 }
                 if let lastAnchorTime, captured <= lastAnchorTime { continue }
-                timeline.observe(time:captured,position:center,orientation:orientation,scale:placement.scale)
+                timeline.observe(time:captured,position:center,orientation:orientation,scale:placement.scale,received:received)
                 if mode == .wall {
                     measurePrediction(hands:hands,model:model,anchor:anchor,pose:pose,captured:event.timestamp)
                 }
@@ -826,7 +872,7 @@ final class RallyCourt {
                 let distance=length(center-handPose.position)*placement.scale
                 log.sample("paddle_speed_mps",Double(distance)/(captured-previousTime))
             }
-            if !trial && mode != .friend && playing && rematchAt == nil && !pauseForPosition {
+            if !trial && mode != .friend && playing && rematchAt == nil && !pauseForPosition && replayBegan == nil {
                 let wasArmed = swing.armed(at:received)
                 let palm = placement.local(pose.palmPosition) * placement.scale
                 if abs(age) < 0.09 {
@@ -936,11 +982,14 @@ struct RallyControls: View {
                 HStack {
                     Toggle("Edge assist",isOn:$court.edgeAssist)
                     if court.mode == .wall { Toggle("Weak stroke boost",isOn:$court.weakStrokeAssist) }
+                    if court.lastMiss != nil {
+                        Button(court.replayBegan == nil ? "Replay miss" : "Resume") { court.toggleMissReplay() }
+                    }
                 }.toggleStyle(.button)
             }
             HStack {
                 Button(court.playing ? "Restart" : court.mode == .friend ? "Host" : "Serve") { court.start() }
-                Button("Return") { court.requestReturn() }.disabled(!court.playing).buttonStyle(.borderedProminent)
+                Button("Return") { court.requestReturn() }.disabled(!court.playing || court.replayBegan != nil).buttonStyle(.borderedProminent)
             }
         }.padding(20).glassBackgroundEffect()
     }

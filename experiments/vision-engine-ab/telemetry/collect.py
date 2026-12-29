@@ -22,7 +22,7 @@ LABEL = "com.test.BouncyBall.sessioncollector"
 PLIST = Path.home() / "Library/LaunchAgents" / (LABEL + ".plist")
 SOURCE = "Documents/RallyDiagnostics"
 ROLES = ("vision", "phone")
-CONTACT_INPUTS = ("hand", "swing_assist", "button", "scripted")
+CONTACT_INPUTS = ("hand", "swing_assist", "edge_assist", "button", "scripted")
 SLOTS = ("HeadsetSessions-0.jsonl.gz", "HeadsetSessions-1.jsonl.gz")
 MAX_RELAY = 64 * 1024 * 1024  # Uncompressed. Both rotating snapshots fit independently.
 RELAY_TAGS = {"os", "build", "model", "version", "stage", "quality", "input", "event",
@@ -85,7 +85,7 @@ def summary(rows):
             if mode not in ("Wall", "Bot", "Friend"):
                 mode = "unknown"
         key = f"{stage}/{mode}"
-        if r["kind"] in ("swing_detected", "waiting_for_swing", "feed_resumed"):
+        if r["kind"] in ("swing_detected", "waiting_for_swing", "feed_resumed", "miss_clip"):
             sections[key][r["kind"]] += 1
         if r["kind"] == "contact":
             values = r.get("values") or {}
@@ -114,6 +114,10 @@ def summary(rows):
                 sections[key][label] += 1
         if "thermal" in tags:
             heat[str(tags["thermal"])] += 1
+        # Keep every replay sample in JSONL and the phone mirror. Aggregate
+        # only the header so long clips don't dominate the metric summaries.
+        if r["kind"] in ("miss_pose", "miss_step"):
+            continue
         for key, value in (r.get("values") or {}).items():
             if number(value) and SAFE.fullmatch(key):
                 if key == "memory_mib":
@@ -135,7 +139,7 @@ def summary(rows):
             metrics[key]["highest_window_p95"] = max(worst)
     gaps = [b-a for a, b in zip(times, times[1:]) if b-a > 2.5]
     return dict(app=metadata, records=len(rows), events=events, venues=stages, rally_events=rally_events,
-                play_breakdown={k: dict(v) for k, v in sections.items()},
+                play_breakdown={k: dict(v) for k, v in sections.items()}, miss_clips=events["miss_clip"],
                 accepted_returns=accepted, rejected_contacts=rejected, unclassified_contacts=unclassified,
                 oldest_contact_gap_physical_m=oldest_gap, assisted_over_0_9m=over_range,
                 accepted_assisted_over_0_9m=accepted_over_range, swing_detected=events["swing_detected"],
@@ -150,7 +154,8 @@ def describe(info):
     s = [f"Recorded span {info['span_s']} s, {info['records']} records. Missing sequences {info['missing_sequences']}.",
          f"Longest recording gap above 2.5 s was {info['largest_gap_s']} s. Missing start {info['missing_start']}.",
          "Venues " + str(dict(info["venues"])),
-         "Rally events " + str(dict(info["rally_events"]))]
+         "Rally events " + str(dict(info["rally_events"])),
+         f"Missed stroke clips {info.get('miss_clips', 0)}"]
     for key, counts in info.get("play_breakdown", {}).items():
         s.append(f"{key} {counts}")
     if "accepted_returns" in info:

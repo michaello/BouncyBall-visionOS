@@ -86,14 +86,15 @@ class RecorderTests(unittest.TestCase):
         late = (contact(5, "swing_assist", 1, 0.9001) + contact(6, "swing_assist", 0, 1.0) +
                 contact(7, "swing_assist", 1, 0.9) + contact(8, "scripted", 1, 1.3) +
                 self.sample(9, kind="swing_detected", values={"gap_physical_m":3}) +
-                self.sample(10, kind="swing_detected", values={"gap_physical_m":4}))
+                self.sample(10, kind="swing_detected", values={"gap_physical_m":4}) +
+                contact(11, "edge_assist", 1, 0.08) + contact(12, "edge_assist", 0, 0.11))
         early = (self.sample(0, kind="contact", tags={"input":"button"}, values={"accepted":1}) +
                  contact(1, "hand", 1, 0.12) + contact(2, "hand", 0, 0.03) +
                  contact(3, "button", 0, 0.07) + contact(4, "scripted", 0, 1.7))
         collect.merge(self.folder, "vision", late)
         collect.merge(self.folder, "vision", early+late)
         info = collect.read(self.name.with_suffix(".json"))
-        self.assertEqual(info["accepted_returns"], {"button":1, "hand":1, "swing_assist":2, "scripted":1})
+        self.assertEqual(info["accepted_returns"], {"button":1, "hand":1, "swing_assist":2, "scripted":1, "edge_assist":1})
         self.assertEqual(info["rejected_contacts"], dict.fromkeys(collect.CONTACT_INPUTS, 1))
         self.assertEqual(info["unclassified_contacts"], 0)
         self.assertEqual(info["oldest_contact_gap_physical_m"], 0.12)
@@ -103,6 +104,31 @@ class RecorderTests(unittest.TestCase):
         text = self.name.with_suffix(".txt").read_text()
         for fragment in ["Swings detected 2", "0.12 m", "above 0.9 m 2, including 1 accepted", "'swing_assist': 2"]:
             self.assertIn(fragment, text)
+
+    def test_missed_strokes_survive_rotation_and_phone_snapshot(self):
+        start = (self.sample(0, kind="venue_ready", tags={"stage":"mixed"}, metrics={}, values={}) +
+                 self.sample(1, kind="play_start", tags={"mode":"Wall"}, metrics={}, values={}) +
+                 self.sample(2, kind="miss_clip", tags={"side":"left", "mode":"Wall"}, metrics={},
+                             values={"clip":42, "scale":0.65, "steps":1, "poses":1}))
+        detail = (self.sample(3, kind="miss_pose", tags={"side":"left"}, metrics={},
+                              values={"clip":42, "index":0, "time":-0.0101, "x":-1.24, "qw":0.70710678}) +
+                  self.sample(4, kind="miss_step", tags={"tracking":"tracked"}, metrics={},
+                              values={"clip":42, "index":0, "tick":320, "vx":-2.38, "spin_y":31.1}))
+        # Source parts may arrive out of order. Orphan samples are not additional clips.
+        self.assertEqual(collect.merge(self.folder, self.role, detail), (2, 0))
+        self.assertEqual(collect.read(self.name.with_suffix(".json"))["miss_clips"], 0)
+        self.assertEqual(collect.merge(self.folder, self.role, start + detail), (3, 0))
+        info = collect.read(self.name.with_suffix(".json"))
+        self.assertEqual(info["miss_clips"], 1)
+        self.assertEqual(info["play_breakdown"]["mixed/Wall"], {"miss_clip":1})
+        self.assertEqual(info["metrics"]["miss_clip.scale"]["mean"], 0.65)
+        self.assertFalse(any(k.startswith(("miss_pose.", "miss_step.")) for k in info["metrics"]))
+        self.assertIn("Missed stroke clips 1", self.name.with_suffix(".txt").read_text())
+        snapshot = self.root / collect.SLOTS[0]
+        count, _ = collect.write_snapshot(snapshot, collect.snapshot_sources(self.folder))
+        self.assertEqual(count, 5)
+        expected = [json.loads(line) for line in (start + detail).splitlines()]
+        self.assertEqual([json.loads(line) for line in gzip.decompress(snapshot.read_bytes()).splitlines()], expected)
 
     def test_no_contact_inference_from_legacy_logs(self):
         rows = (self.sample(0, kind="contact", values={"accepted":1}, tags={"input":"other"}) +

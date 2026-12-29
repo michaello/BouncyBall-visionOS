@@ -15,6 +15,7 @@ struct TimedPaddle {
 
     struct Pose {
         let time: Double
+        let received: Double
         let position: V
         let orientation: simd_quatf
     }
@@ -33,7 +34,7 @@ struct TimedPaddle {
     private var samples: [Pose] = []
     private var neutral: (time: Double, position: V)?
 
-    mutating func observe(time: Double, position: V, orientation: simd_quatf, scale: Float) {
+    mutating func observe(time: Double, position: V, orientation: simd_quatf, scale: Float, received: Double? = nil) {
         guard time.isFinite, length_squared(position).isFinite,
               (0.9...1.1).contains(length_squared(orientation.vector)),
               scale > 0, scale.isFinite else { self = .init(); return }
@@ -58,8 +59,23 @@ struct TimedPaddle {
                 neutral = (time,base + (position-base) * (1-exp(-Float(span)/0.08)))
             }
         }
-        samples.append(.init(time:time,position:position,orientation:q))
+        samples.append(.init(time:time,received:received ?? time,position:position,orientation:q))
         if samples.count > 32 { samples.removeFirst() }
+    }
+
+    /// Exact inputs consumed by this step, including incomplete brackets.
+    /// Never substitute a later observation if the last one arrived late.
+    func window(ending end: Double) -> [Pose] {
+        guard let last = samples.last, end-last.time < 0.065 else { return [] }
+        let first = samples.lastIndex(where:{ $0.time <= end-1.0/120 }) ?? 0
+        let stop = samples[first...].firstIndex(where:{ $0.time >= end }) ?? samples.count-1
+        return Array(samples[first...stop])
+    }
+
+    static func replay(_ window: [Pose]) -> Self {
+        var result = Self()
+        result.samples = window
+        return result
     }
 
     func restingBlade(now: Double) -> V? {
