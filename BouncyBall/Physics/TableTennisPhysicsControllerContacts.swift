@@ -5,7 +5,7 @@ extension TableTennisPhysicsController {
         let surface = surface(for: kind)
         let normalSpeed = dot(velocity, normal)
         let impactSpeed = max(0, -normalSpeed)
-        let contact = ContactEvent(kind: kind, impactSpeed: impactSpeed, normal: normal)
+        let contact = ContactEvent(kind: kind, position: position - normal * configuration.radius, impactSpeed: impactSpeed, normal: normal)
 
         if kind == .net {
             resolveNetContact(normal: normal, impactSpeed: impactSpeed)

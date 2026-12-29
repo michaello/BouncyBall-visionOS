@@ -128,6 +128,7 @@ public final class TableTennisSceneRenderer {
             )
         case .paddleHit(_, let intensity, _),
              .tableBounce(_, let intensity, _),
+             .wallBounce(_, let intensity, _),
              .netContact(_, let intensity, _):
             isCelebration = false
             requestedCount = max(4, Int(10 * max(0.25, intensity)))

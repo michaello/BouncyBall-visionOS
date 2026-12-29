@@ -27,6 +27,11 @@ cp "$ab/eval/cases.json" "$out/"
     cp "$ab/street/"{city0.bin,city1.bin,city2.bin} "$out/assets/"
     shasum -a 256 "$ab/street/"{city?.bin,atlas?.jpg,puddles.png,street-probe.png} > "$out/inputs.sha256"
     swift build --package-path "$pkg" --product RallyCapture -c release -j 6
+    bin="$pkg/.build/release"
+    ln -s "$PWD/$bin/RealityKitContent_RealityKitContent.bundle" "$out/bin/RealityKitContent_RealityKitContent.bundle"
+    swiftc -parse-as-library -I "$bin" "$bin"/{TableTennisPresentation,RealityKitContent}.o \
+        BouncyBall/visionOS/PracticeAudio.swift "$ab/eval/FeedbackChecks.swift" -o "$out/bin/feedback"
+    "$out/bin/feedback"
     "$pkg/.build/release/RallyCapture" "$out" "$ab/street" --eval
     shasum -a 256 -c "$out/inputs.sha256"
 } > "$out/build.log" 2>&1

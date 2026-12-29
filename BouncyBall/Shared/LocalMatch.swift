@@ -24,6 +24,7 @@ struct LocalMatch {
     private var random: SeededRandomNumberGenerator
     private(set) var ball = TableTennisPhysicsController(configuration: court, position: [-1.02,0.34,0])
     private(set) var tick = 0
+    private(set) var impacts: [TableTennisPhysicsController.ContactEvent] = []
     private(set) var point = 0
     private var events: [String] = []
     private var lastServe = -1
@@ -97,11 +98,13 @@ struct LocalMatch {
     }
 
     mutating func step(dt: Float = Self.dt) -> Snapshot {
+        impacts = []
         defer { events.removeAll(keepingCapacity:true) }
         guard match.winner == nil, !needsServe else { return snapshot }
         tick += 1
         let before = ball.position
         let changes = dt > 0 ? ball.step(dt:dt) : TableTennisPhysicsController.StepEvents()
+        impacts = changes.contacts
         if (before.x<0) != (ball.position.x<0) {
             let t = -before.x/(ball.position.x-before.x)
             let clearance = before.y+(ball.position.y-before.y)*t-0.1725

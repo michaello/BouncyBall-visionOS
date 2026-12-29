@@ -21,6 +21,7 @@ enum WallChecks {
         for _ in 0..<600 {
             let f = s.step(waitForSwing:true)
             if f.events.contains("table") {
+                precondition(s.impacts.contains { $0.kind == .table && abs($0.position.y) < 0.001 && $0.impactSpeed > 0 })
                 bounces += 1
                 print("bounce",bounces,"tick",f.tick,"x",f.position.x,"ready",f.ready == .left)
                 if bounces > 1 { later = f.ready == .left }
@@ -79,6 +80,7 @@ enum WallChecks {
             }
             if f.events.contains("practiceWall") {
                 precondition(returned && f.velocity.x < 0)
+                precondition(s.impacts.contains { $0.kind == .practiceWall && abs($0.position.x) < 0.001 && $0.impactSpeed > 0 })
                 return f.position
             }
             if f.events.contains("settled") { break }

@@ -132,6 +132,7 @@ struct TableTennisPhysicsController {
 
     struct ContactEvent {
         var kind: SurfaceKind
+        var position: SIMD3<Float>
         var impactSpeed: Float
         var normal: SIMD3<Float>
     }

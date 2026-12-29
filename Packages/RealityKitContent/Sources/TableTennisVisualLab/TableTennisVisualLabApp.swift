@@ -89,6 +89,7 @@ private extension TableTennisPresentationEvent {
         switch self {
         case .paddleHit(let position, let intensity, _): .paddleHit(position: position, intensity: intensity, time: time)
         case .tableBounce(let position, let intensity, _): .tableBounce(position: position, intensity: intensity, time: time)
+        case .wallBounce(let position, let intensity, _): .wallBounce(position: position, intensity: intensity, time: time)
         case .netContact(let position, let intensity, _): .netContact(position: position, intensity: intensity, time: time)
         case .targetHit(let index, let position, let intensity, _): .targetHit(index: index, position: position, intensity: intensity, time: time)
         case .pointAwarded(let side, let position, _): .pointAwarded(side: side, position: position, time: time)

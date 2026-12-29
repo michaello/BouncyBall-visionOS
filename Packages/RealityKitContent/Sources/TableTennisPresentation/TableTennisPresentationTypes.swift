@@ -308,6 +308,7 @@ public enum TableTennisSide: String, Codable, Sendable {
 public enum TableTennisPresentationEvent: Equatable, Sendable {
     case paddleHit(position: SIMD3<Float>, intensity: Float, time: TimeInterval)
     case tableBounce(position: SIMD3<Float>, intensity: Float, time: TimeInterval)
+    case wallBounce(position: SIMD3<Float>, intensity: Float, time: TimeInterval)
     case netContact(position: SIMD3<Float>, intensity: Float, time: TimeInterval)
     case targetHit(index: Int, position: SIMD3<Float>, intensity: Float, time: TimeInterval)
     case pointAwarded(side: TableTennisSide, position: SIMD3<Float>, time: TimeInterval)
@@ -317,6 +318,7 @@ public enum TableTennisPresentationEvent: Equatable, Sendable {
         switch self {
         case .paddleHit(let position, _, _),
              .tableBounce(let position, _, _),
+             .wallBounce(let position, _, _),
              .netContact(let position, _, _),
              .targetHit(_, let position, _, _),
              .pointAwarded(_, let position, _),
@@ -329,6 +331,7 @@ public enum TableTennisPresentationEvent: Equatable, Sendable {
         switch self {
         case .paddleHit(_, _, let time),
              .tableBounce(_, _, let time),
+             .wallBounce(_, _, let time),
              .netContact(_, _, let time),
              .targetHit(_, _, _, let time),
              .pointAwarded(_, _, let time),

@@ -13,6 +13,7 @@ final class PracticeSession {
     private var game = LocalMatch(seed: 20261225)
     private var wall = WallDrill()
     private var hold = 0
+    private(set) var impacts: [TableTennisPhysicsController.ContactEvent] = []
     private var needsFirstReturn = true
     private var pointsWithoutReturn = 0
     private var returnedThisPoint = false
@@ -76,6 +77,7 @@ final class PracticeSession {
     @discardableResult
     func step(waitForSwing: Bool = false, feed: PracticeFeed? = nil,
               impact: Impact? = nil) -> LocalMatch.Snapshot {
+        impacts = []
         // Pause the actual incoming trajectory after a legal bounce. Tracking and
         // collision detection keep running. Resume from the same physics state.
         waitingForSwing = waitForSwing && mode == .bot && (needsFirstReturn || pointsWithoutReturn >= 2)
@@ -108,6 +110,7 @@ final class PracticeSession {
         switch mode {
         case .wall:
             frame = wall.step(dt:dt, feed:feed)
+            impacts = wall.impacts
         case .bot:
             if game.needsServe { game.serve(feed:game.match.server == .right ? feed?.serve() : nil) }
             let ball = game.ball
@@ -125,6 +128,7 @@ final class PracticeSession {
                 }
             }
             frame = game.step(dt:dt)
+            impacts = game.impacts
         }
         if mode == .bot, frame.events.contains("settled") {
             if !returnedThisPoint { pointsWithoutReturn += 1 }
@@ -147,6 +151,7 @@ final class PracticeSession {
         private(set) var ball = TableTennisPhysicsController(configuration: court, position: [-0.08,0.36,0])
         private var reducer = GameplayReducer(mode: .freeWall)
         private var misses = 0
+        private(set) var impacts: [TableTennisPhysicsController.ContactEvent] = []
         private var tick = 0
         private var ready = false
         private var needsFeed = true
@@ -203,6 +208,7 @@ final class PracticeSession {
             }
             tick += 1
             let changes = dt > 0 ? ball.step(dt:dt) : TableTennisPhysicsController.StepEvents()
+            impacts = changes.contacts
             let court = ball.configuration
             let length = court.tableHalfLength ?? 1.37
             let width = court.tableHalfWidth ?? 0.7625

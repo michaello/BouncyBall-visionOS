@@ -21,6 +21,7 @@ final class RallyCourt {
     @ObservationIgnored private var lastAnchorTime: Double?
     @ObservationIgnored private var handIsTracked = false
     private var lastTrackingTime: Double?
+    private(set) var trackingCycle = 0
     private var lastTap: Double?
     private var startedAt: Double?
     private var nextStateAt: Double = 0
@@ -170,6 +171,10 @@ final class RallyCourt {
         config.targetSurface = .hidden
         config.showsRobot = false
         let renderer = TableTennisSceneRenderer(configuration:config)
+        let sounds = PracticeAudio()
+        renderer.showsTrainingEffects = false
+        renderer.spatialAudioHandler = { event, anchor in sounds.play(event,on:anchor) }
+        log.event("impact_audio",["ready":sounds.ready ? 1:0])
         if let player = renderer.rootEntity.findEntity(named:"Left Paddle") {
             do { try await TableTennisSceneRenderer.installBlade(on:player) }
             catch { log.event("blade_fallback",["code":Double((error as NSError).code)]) }
@@ -371,7 +376,8 @@ final class RallyCourt {
         guard let scene, practice == nil, room?.snapshot == nil else { return }
         let fresh = now-lastHand < 0.12 ? handPose : nil
         if fresh == nil && renderedIdle { return }
-        scene.apply(.init(time:now,leftPaddle:fresh ?? readyPose,ballVisible:false,rightPaddleVisible:false))
+        scene.apply(.init(time:now,leftPaddle:fresh ?? readyPose,ballVisible:false,
+                          leftPaddleVisible:fresh != nil || !hand || trial,rightPaddleVisible:false))
         renderedIdle = fresh == nil
     }
 
@@ -451,6 +457,7 @@ final class RallyCourt {
             if handIsTracked && t-lastHand>0.23 {
                 gripStatus = useLeft ? "Raise your left hand" : "Raise your right hand"
                 handIsTracked=false
+                handPose=nil
                 previous=nil
                 resetSwing()
                 log.event("hand_timeout")
@@ -519,6 +526,21 @@ final class RallyCourt {
                                                    assist:edgeAssist,boost:mode == .wall && weakStrokeAssist)
                     }
                     let frame = practice.step(feed:feed,impact:contact?.impact)
+                    if frame.events.contains("hit-left") || frame.events.contains("hit-right") {
+                        let strike = contact.map { dot($0.stroke.velocity-$0.incoming,$0.stroke.normal) }
+                        let position = contact.map { $0.position-$0.stroke.normal*LocalMatch.court.radius }
+                        scene?.handle(.paddleHit(position:position ?? before.position,
+                            intensity:(strike ?? length(frame.velocity))/5,time:end))
+                    }
+                    for impact in practice.impacts {
+                        let p = impact.position, strength = impact.impactSpeed/5
+                        switch impact.kind {
+                        case .table,.edge: scene?.handle(.tableBounce(position:p,intensity:strength,time:end))
+                        case .practiceWall: scene?.handle(.wallBounce(position:p,intensity:strength,time:end))
+                        case .net: scene?.handle(.netContact(position:p,intensity:strength,time:end))
+                        default: break
+                        }
+                    }
                     if frame.events.contains("hit-left") || frame.events.contains("settled") {
                         let missed = hand && !trial && pending <= t && !frame.events.contains("hit-left")
                         if let clip = capture.finish(missed:missed,scale:placement.scale,wall:mode == .wall,left:useLeft) {
@@ -666,7 +688,8 @@ final class RallyCourt {
         if tracked == nil && (!hand || trial || mode == .friend) {
             display.position = assistance.update(tick:frame.tick,ball:p,velocity:frame.velocity,didReturn:assistedHit)
         }
-        monitorPaddle = display.position
+        let visible = tracked != nil || !hand || trial || button
+        monitorPaddle = visible ? display.position:nil
         for event in frame.events where ["hit-left","hit-right","table","net","practiceWall","edge","floor"].contains(event) {
             RallyMonitor.shared.contact(event,speed:length(frame.velocity))
         }
@@ -694,7 +717,8 @@ final class RallyCourt {
             renderedBall.position = preview.position
             renderedBall.orientation = preview.orientation.vector
         }
-        scene?.apply(.init(time:time,ball:renderedBall,leftPaddle:display,rightPaddleVisible:false))
+        scene?.apply(.init(time:time,ball:renderedBall,leftPaddle:display,
+                          leftPaddleVisible:visible,rightPaddleVisible:false))
     }
 
     private func reliable(_ hand: HandAnchor) -> Bool {
@@ -750,19 +774,56 @@ final class RallyCourt {
 
     func track(_ model: TableTennisExperienceModel) async {
         let session = ARKitSession()
+        let cycle = trackingCycle
         defer {
             session.stop()
-            resetSwing()
-            hand = false
-            handPose = nil
-            practice?.setHandAccess(false)
+            if cycle == trackingCycle {
+                resetSwing()
+                hand = false
+                handPose = nil
+                handIsTracked = false
+                practice?.setHandAccess(false)
+            }
         }
         let hands=HandTrackingProvider()
         var allowed=false
         if HandTrackingProvider.isSupported {
             allowed = await session.requestAuthorization(for:[.handTracking])[.handTracking] == .allowed
         }
+        let monitor = Task { @MainActor [weak self,allowed] in
+            for await event in session.events {
+                guard !Task.isCancelled, let self, self.trackingCycle == cycle else { break }
+                var restart = false
+                switch event {
+                case .authorizationChanged(let type,let status):
+                    guard type == .handTracking, (status == .allowed) != allowed else { continue }
+                    restart = true
+                case .dataProviderStateChanged(let providers,let state,let error):
+                    guard providers.contains(where:{ $0 is HandTrackingProvider }),
+                          state == .paused || state == .stopped else { continue }
+                    restart = state == .stopped && error != nil
+                default: continue
+                }
+                self.handPose = nil
+                self.previous = nil
+                self.handIsTracked = false
+                self.lastAnchorTime = nil
+                self.lastTrackingTime = nil
+                self.resetSwing()
+                self.gripStatus = "Tracking paused. Use Return or raise your hand."
+                self.log.event("tracking_interrupted",["restart":restart ? 1:0])
+                if restart {
+                    try? await Task.sleep(for:.milliseconds(750))
+                    guard !Task.isCancelled, self.trackingCycle == cycle else { return }
+                    self.trackingCycle += 1
+                    return
+                }
+            }
+        }
+        defer { monitor.cancel() }
         if !allowed {
+            hand = false
+            practice?.setHandAccess(false)
             gripStatus="Allow hand tracking in Settings or use Return"
             log.event("hand_permission_unavailable")
         }
@@ -799,7 +860,7 @@ final class RallyCourt {
         log.event("hand_started")
         practice?.setHandAccess(true)
         for await event in hands.anchorUpdates {
-            if Task.isCancelled { break }
+            if Task.isCancelled || trackingCycle != cycle { break }
             let anchor = event.anchor
             let switching = anchor.chirality != (useLeft ? .left : .right)
             if switching {
@@ -920,7 +981,7 @@ struct RallySpace: View {
             }
         }
         .task { await court.simulate() }
-        .task { await court.track(model) }
+        .task(id:court.trackingCycle) { await court.track(model) }
         .onDisappear {
             court.leave()
             openWindow(id:"market-entry")
@@ -928,7 +989,7 @@ struct RallySpace: View {
         #else
         RealityView { content in await court.install(content) }
             .task { await court.simulate() }
-            .task { await court.track(model) }
+            .task(id:court.trackingCycle) { await court.track(model) }
             .onDisappear { court.leave() }
         #endif
     }
