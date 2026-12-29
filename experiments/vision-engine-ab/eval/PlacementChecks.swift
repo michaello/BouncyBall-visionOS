@@ -18,24 +18,27 @@ import simd
                         let palm = feet + direction*0.52 + SIMD3<Float>(0,1,0) +
                             court.facing.act([side*0.18,0,0])
                         let short = court.paddle(grip:palm-direction*0.18,direction:[0,1,0])
-                        precondition(abs((short.x+1.37)*court.scale+0.18)<0.0001)
+                        precondition(abs((short.x+1.37)*court.scale+court.nearEdge-0.34)<0.0001)
                         var fitted = court
                         _ = fitted.fitReach(blade:short)
                         let hand = fitted.paddle(grip:palm-direction*0.18,direction:[0,1,0])
                         let before = court.center + court.rotation.act(short*court.scale)
                         let after = fitted.center + fitted.rotation.act(hand*fitted.scale)
-                        precondition(distance(before,after) < 0.0001 && fitted.nearEdge >= 0.42)
-                        // At the closest zoom setting the 42 cm minimum takes priority.
-                        let expected = max(0.42,0.38 + offset)
+                        precondition(distance(before,after) < 0.0001 && fitted.nearEdge >= 0.34)
+                        let expected = max(0.34,0.38 + offset)
                         precondition(abs(fitted.nearEdge-expected) < 0.0001)
-                        if offset >= 0.16 { precondition((hand.x+1.37)*fitted.scale >= -0.041) }
+                        if offset <= 0 { precondition((hand.x+1.37)*fitted.scale >= -0.041) }
                         precondition(!fitted.fitReach(blade:hand))
                         fitted.resetFit()
                         precondition(fitted.nearEdge == court.nearEdge)
                         let blade = court.paddle(grip:palm,direction:[0,1,0])
-                        precondition(abs(blade.x+1.37)<0.0001 && abs(blade.z*court.scale-0.18*side)<0.0001)
-                        let grip = court.rotation.act((blade-[0,0.115,0])*court.scale) + court.center
-                        precondition(distance(grip,palm+offset*direction)<0.0001)
+                        precondition(abs((blade.x+1.37)*court.scale+court.nearEdge-0.52)<0.0001 && abs(blade.z*court.scale-0.18*side)<0.0001)
+                        for axis: SIMD3<Float> in [[0,1,0], direction, normalize(direction + [side,1,0])] {
+                            let pivot = court.paddle(grip:palm,direction:axis)
+                            let grip = court.center + court.rotation.act(pivot*court.scale)
+                                - axis * PracticeBlade.gripToCenter*court.scale
+                            precondition(distance(grip,palm)<0.00001,"Distance slider detached the handle")
+                        }
                         let moved = court.paddle(grip:palm+0.1*direction,direction:[0,1,0])
                         precondition(abs((moved.x-blade.x)*court.scale-0.1)<0.0001)
                         cases += 1

@@ -14,7 +14,7 @@ swiftc -I "$out" -L "$out" -lBouncyBallCore \
 "$out/reach"
 swiftc -I "$out" -L "$out" -lBouncyBallCore \
     BouncyBall/Physics/TableTennisPhysicsController*.swift \
-    BouncyBall/Shared/{CourtPlacement,LocalMatch,TableTennisRallyPlanner}.swift \
+    Packages/RealityKitContent/Sources/TableTennisPresentation/PracticeBlade.swift BouncyBall/Shared/{CourtPlacement,LocalMatch,TableTennisRallyPlanner}.swift \
     experiments/vision-engine-ab/eval/PlacementChecks.swift -o "$out/placement"
 "$out/placement"
 swiftc -whole-module-optimization -I "$out" -L "$out" -lBouncyBallCore \

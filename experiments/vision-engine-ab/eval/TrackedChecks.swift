@@ -81,7 +81,7 @@ enum TrackedChecks {
         for size in [42,65,85,100] {
             for depth: Float in [0.26,0.30,0.34,0.38,0.46,0.52] {
                 for side: Float in [-1,1] {
-                    var court = CourtPlacement(percent:size,offset:0.16)
+                    var court = CourtPlacement(percent:size)
                     let palm = V(side*0.15,0.94,-depth)
                     let before = court.paddle(grip:palm,direction:[0,1,0])
                     _ = court.fitReach(blade:before)

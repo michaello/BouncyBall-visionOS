@@ -337,6 +337,7 @@ def mobile_trials(integrated=False,kinds=('ipad','iphone')):
             tool = str(Path(directory)/'practice')
             require(not run('practice-compile','swiftc','-I',lib,'-L',lib,'-lBouncyBallCore',*physics,
                 'BouncyBall/Shared/TableTennisRallyPlanner.swift','BouncyBall/Shared/LocalMatch.swift',
+                'Packages/RealityKitContent/Sources/TableTennisPresentation/PracticeBlade.swift',
                 'BouncyBall/Shared/CourtPlacement.swift','BouncyBall/Shared/PracticeFeed.swift',
                 'BouncyBall/Shared/PracticeSession.swift',
                 'scripts/experiments/Practice.swift','-o',tool)['exit'],'practice compile')

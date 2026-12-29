@@ -34,7 +34,7 @@ final class RallyCourt {
     private var settled = false
     var mode = Mode.wall
     #if HK_MARKET && !targetEnvironment(simulator)
-    var placement = CourtPlacement(percent:65,offset:0.16)
+    var placement = CourtPlacement(percent:65)
     #else
     var placement = CourtPlacement()
     #endif
@@ -265,7 +265,7 @@ final class RallyCourt {
             _ = placement.fitReach(blade:rest)
         }
         placement.percent = 65
-        placement.offset = 0.16
+        placement.offset = 0
         needCenter = true
         centerIfNeeded()
         place()
@@ -663,7 +663,7 @@ final class RallyCourt {
                                    anchor: HandAnchor, pose: TableTennisExperienceModel.MountedHandPose,
                                    captured: Double) {
         func sample(_ input: TableTennisExperienceModel.MountedHandPose) -> HandPredictionProbe.Pose {
-            .init(blade:input.palmPosition + input.fingerAxis * (0.115 * placement.scale),
+            .init(blade:input.palmPosition + input.fingerAxis * (PracticeBlade.gripToCenter * placement.scale),
                   normal:input.faceNormal)
         }
         guard playing, !trial, !pauseForPosition, hands.state == .running,
