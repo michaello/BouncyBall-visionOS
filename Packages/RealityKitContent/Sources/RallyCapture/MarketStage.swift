@@ -81,7 +81,7 @@ import simd
         }
         root.addChild(cloud)
         if stage >= 8 {
-            do { wet = try WetRay(directory:shaders) }
+            do { wet = try await WetRay(directory:shaders) }
             catch { guard let report else { throw error }; report("reflection_init",error) }
         }
         if stage >= 6 {
@@ -206,26 +206,52 @@ import simd
             }
         }
     }
-    func update(eye: SIMD3<Float>, time: Float) throws -> Double {
+    private func animateMist(_ time: Float) {
         for (e,base,phase) in mist {
             let t = (time*0.33+phase).truncatingRemainder(dividingBy:1)
             e.position = base + [sin(t*5+phase)*0.15,t*1.18,cos(t*3+phase)*0.18]
             e.scale = [0.52+t*0.68,0.41+t*0.94,1]
             e.components.set(OpacityComponent(opacity:sin(t*Float.pi)))
         }
+    }
+
+    private func disableReflections(_ error: Error) {
+        report?("reflection_update",error)
+        wet = nil
+        reflection?.removeFromParent()
+        reflection = nil
+    }
+
+    @discardableResult
+    func updateLive(eye: SIMD3<Float>, time: Float,
+                    timing: @escaping @MainActor @Sendable (Double) -> Void) -> Bool {
+        animateMist(time)
+        guard let wet else { return false }
+        do {
+            return try wet.enqueue(eye:eye,time:time) { [weak self] result in
+                switch result {
+                case let .success(ms): timing(ms)
+                case let .failure(error): self?.disableReflections(error)
+                }
+            }
+        } catch {
+            disableReflections(error)
+            return false
+        }
+    }
+
+    func update(eye: SIMD3<Float>, time: Float) async throws -> Double {
+        animateMist(time)
         guard let wet, lastEye != eye || lastTime != time else { return 0 }
-        let elapsed: Double
-        do { elapsed = try wet.update(eye:eye,time:time) }
-        catch {
-            guard let report else { throw error }
-            report("reflection_update",error)
-            self.wet = nil
-            reflection?.removeFromParent()
-            reflection = nil
+        do {
+            let elapsed = try await wet.update(eye:eye,time:time)
+            lastEye = eye
+            lastTime = time
+            return elapsed
+        } catch {
+            guard report != nil else { throw error }
+            disableReflections(error)
             return 0
         }
-        lastEye=eye
-        lastTime=time
-        return elapsed
     }
 }

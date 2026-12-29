@@ -23,7 +23,7 @@ import simd
         if let market {
             target.renderer.entities.append(market.root)
             for lamp in street.lamps { market.root.addChild(lamp) }
-            if stage==9 { for (_,drop) in street.movers { market.root.addChild(drop) } }
+            if stage==9, let rain = street.rain { market.root.addChild(rain.root) }
             sub=target.renderer.subscribe(to:GaussianSplatEvents.RenderingChanged.self,on:market.cloud) { event in
                 print("Quality",event.renderingStatus,event.isRenderingLimited)
             }
@@ -34,14 +34,14 @@ import simd
             target.camera.camera.fieldOfViewInDegrees = fov
             target.camera.look(at:at,from:eye,relativeTo:nil)
         }
-        func apply(_ tick:Int) throws -> Double {
+        func apply(_ tick:Int) async throws -> Double {
             let f=frames[tick]
             game.apply(.init(time:f.t,ball:.init(position:f.ball),leftPaddle:.init(position:f.paddle,orientation:f.rotation),rightPaddleVisible:false))
             if stage==9 || stage==4 { street.apply(Float(f.t)) }
-            return try market?.update(eye:target.camera.position,time:Float(f.t)) ?? 0
+            return try await market?.update(eye:target.camera.position,time:Float(f.t)) ?? 0
         }
         func settle(_ tick:Int) async throws {
-            _ = try apply(tick)
+            _ = try await apply(tick)
             for _ in 0..<7 { _ = try await target.render() }
         }
         if mode=="film" {
@@ -57,7 +57,7 @@ import simd
                     let eye=V(-3.92+1.47*alpha,1.35+0.32*alpha,1.21-2.31*alpha)
                     position("track",eye,[1.6,1.69,-0.23+0.46*alpha],56)
                     if i==0 { try await settle(0) }
-                    _ = try apply(i*2)
+                    _ = try await apply(i*2)
                     _ = try await target.render()
                     try stream.write(contentsOf:target.pixels())
                 }
@@ -86,7 +86,7 @@ import simd
                 market.cloud.isEnabled=true
             }
         }
-        if let wet=market?.wet { print(try wet.diagnostics()) }
+        if let wet=market?.wet { print(try await wet.diagnostics()) }
         if mode=="review" { return }
         position("away",[-2.7,1.59,0],[-6,1.59,0],58)
         try await settle(600)
@@ -97,12 +97,12 @@ import simd
         let device=MTLCreateSystemDefaultDevice()!
         for tick in stride(from:0,to:7200,by:30) {
             let start=ProcessInfo.processInfo.systemUptime
-            let metal=try apply(tick)
+            let metal=try await apply(tick)
             let render=try await target.render()
             let wall=(ProcessInfo.processInfo.systemUptime-start)*1000
             log+="\(tick),\(metal),\(render),\(wall),\(device.currentAllocatedSize)\n"
         }
         try log.write(to:folder.appendingPathComponent("times.csv"),atomically:true,encoding:.utf8)
-        try await Evaluation.run(folder,target,game,street,frames,update:{ tick in _ = try apply(tick) })
+        try await Evaluation.run(folder,target,game,street,frames,update:{ tick in _ = try await apply(tick) })
     }
 }

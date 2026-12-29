@@ -23,16 +23,18 @@ import simd
     #endif
     private enum Fault: Error { case unavailable, allocation, kernels, command, output }
 
-    init(directory: URL) throws {
+    private(set) var inFlight = false
+
+    init(directory: URL) async throws {
         guard let device = MTLCreateSystemDefaultDevice(), device.supportsRaytracing,
               let queue = device.makeCommandQueue() else { throw Fault.unavailable }
         self.queue = queue
         let source = try String(contentsOf: directory.appendingPathComponent("Wet.metal"), encoding: .utf8)
-        let library = try device.makeLibrary(source: source, options: nil)
+        let library = try await device.makeLibrary(source: source, options: nil)
         guard let ray = library.makeFunction(name: "streetRays"),
               let blur = library.makeFunction(name: "filterStreet") else { throw Fault.kernels }
-        trace = try device.makeComputePipelineState(function: ray)
-        filter = try device.makeComputePipelineState(function: blur)
+        trace = try await device.makeComputePipelineState(function: ray)
+        filter = try await device.makeComputePipelineState(function: blur)
         let proxies = Self.geometry()
         triangleCount = proxies.positions.count / 3
         guard let vertices = proxies.positions.withUnsafeBytes({ ptr in
@@ -55,7 +57,7 @@ import simd
               let builder = cb.makeAccelerationStructureCommandEncoder() else { throw Fault.allocation }
         builder.build(accelerationStructure: structure, descriptor: descriptor, scratchBuffer: scratch, scratchBufferOffset: 0)
         builder.endEncoding()
-        try Self.submit(cb)
+        _ = try await Self.submit(cb)
         scene = structure
         let desc = MTLTextureDescriptor.texture2DDescriptor(pixelFormat: .rgba16Float, width: Self.width,
                                                            height: Self.height, mipmapped: false)
@@ -66,10 +68,10 @@ import simd
         let low = try LowLevelTexture(descriptor:.init(pixelFormat:.rgba16Float,
             width:Self.width,height:Self.height,textureUsage:[.shaderRead,.shaderWrite]))
         map=low
-        texture = try TextureResource(from:low)
+        texture = try await TextureResource(from:low)
     }
 
-    @discardableResult func update(eye: SIMD3<Float>, time: Float) throws -> Double {
+    private func encode(eye: SIMD3<Float>, time: Float) throws -> any MTLCommandBuffer {
         guard let cb = queue.makeCommandBuffer() else { throw Fault.command }
         let target = map.replace(using:cb)
         let grid = MTLSize(width: Self.width,height: Self.height,depth: 1)
@@ -89,20 +91,54 @@ import simd
         resolve.setTexture(target, index: 1)
         resolve.dispatchThreads(grid, threadsPerThreadgroup: tile)
         resolve.endEncoding()
-        try Self.submit(cb)
-        lastGPU = (cb.gpuEndTime-cb.gpuStartTime)*1000
+        return cb
+    }
+
+    private nonisolated static func result(_ cb: any MTLCommandBuffer) -> Result<Double,Error> {
+        if let error = cb.error { return .failure(error) }
+        guard cb.status == .completed else { return .failure(Fault.command) }
+        return .success((cb.gpuEndTime-cb.gpuStartTime)*1000)
+    }
+
+    /// Live rendering shares one intermediate texture. While the GPU owns it,
+    /// keep the previous reflection and skip the refresh instead of queuing work.
+    func enqueue(eye: SIMD3<Float>, time: Float,
+                 completed: @escaping @MainActor @Sendable (Result<Double,Error>) -> Void) throws -> Bool {
+        guard !inFlight else { return false }
+        let cb = try encode(eye:eye,time:time)
+        inFlight = true
+        cb.addCompletedHandler { [weak self] buffer in
+            let timing = Self.result(buffer)
+            Task { @MainActor in
+                self?.inFlight = false
+                if case let .success(ms) = timing { self?.lastGPU = ms }
+                completed(timing)
+            }
+        }
+        cb.commit()
+        return true
+    }
+
+    // Warm-up and deterministic captures need a complete texture. Suspending
+    // releases the main actor while Metal finishes building or rendering.
+    func update(eye: SIMD3<Float>, time: Float) async throws -> Double {
+        guard !inFlight else { throw Fault.command }
+        inFlight = true
+        defer { inFlight = false }
+        lastGPU = try await Self.submit(encode(eye:eye,time:time))
         return lastGPU
     }
 
-    private static func submit(_ cb: any MTLCommandBuffer) throws {
-        cb.commit()
-        cb.waitUntilCompleted()
-        if let error = cb.error { throw error }
-        guard cb.status == .completed else { throw Fault.command }
+    private static func submit(_ cb: any MTLCommandBuffer) async throws -> Double {
+        try await withCheckedThrowingContinuation { resume in
+            cb.addCompletedHandler { buffer in resume.resume(with:Self.result(buffer)) }
+            cb.commit()
+        }
     }
 
     /// Read back the actual emission texture only on demand, outside measured frames.
-    func diagnostics() throws -> String {
+    func diagnostics() async throws -> String {
+        guard !inFlight else { throw Fault.command }
         let w = Self.width, h = Self.height
         guard let memory = queue.device.makeBuffer(length:w*h*8,options:.storageModeShared),
               let cb=queue.makeCommandBuffer(), let blit=cb.makeBlitCommandEncoder() else { throw Fault.command }
@@ -110,7 +146,7 @@ import simd
                   sourceSize:.init(width:w,height:h,depth:1),to:memory,destinationOffset:0,
                   destinationBytesPerRow:w*8,destinationBytesPerImage:w*h*8)
         blit.endEncoding()
-        try Self.submit(cb)
+        _ = try await Self.submit(cb)
         let data = memory.contents().bindMemory(to: SIMD4<Float16>.self, capacity: w*h)
         var lit = 0, peak: Float = 0, mass: Double = 0, moment: Double = 0
         for i in 0..<(w*h) {

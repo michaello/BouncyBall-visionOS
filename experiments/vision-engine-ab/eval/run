@@ -32,6 +32,9 @@ cp "$ab/eval/cases.json" "$out/"
     swiftc -parse-as-library -I "$bin" "$bin"/{TableTennisPresentation,RealityKitContent}.o \
         BouncyBall/visionOS/PracticeAudio.swift "$ab/eval/FeedbackChecks.swift" -o "$out/bin/feedback"
     "$out/bin/feedback"
+    swiftc -parse-as-library -I "$bin" "$bin"/{TableTennisPresentation,RealityKitContent}.o \
+        "$pkg/Sources/RallyCapture/WetRay.swift" "$ab/eval/WetChecks.swift" -o "$out/bin/wetcheck"
+    "$out/bin/wetcheck" "$ab"
     "$pkg/.build/release/RallyCapture" "$out" "$ab/street" --eval
     shasum -a 256 -c "$out/inputs.sha256"
 } > "$out/build.log" 2>&1

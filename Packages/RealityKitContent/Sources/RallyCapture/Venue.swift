@@ -191,26 +191,14 @@ private enum StreetError: Error {
     let market: Bool
     private let assetDirectory: URL
     // Streaks are tapered at both ends. Two crossed faces preserve the profile in stereo.
+    private(set) var rain: StreetRain?
     private func addRain(_ boxes: [Venue.Box]) throws {
-        var d = MeshDescriptor()
-        let points: [V] = [[0,0.5,0],[-0.5,-0.21,0],[0,-0.5,0],[0.5,-0.21,0],
-                           [0,0.5,0],[0,-0.21,-0.5],[0,-0.5,0],[0,-0.21,0.5]]
-        d.positions = MeshBuffer(points)
-        d.primitives = .triangles([0,1,2,0,2,3,4,5,6,4,6,7])
-        let drop = try MeshResource.generate(from: [d])
-        for (i,b) in boxes.enumerated() where b.phase == "C" && b.id.hasPrefix("rain") {
-            let u = Float((i * 73) % 97) / 97
-            var m = UnlitMaterial(applyPostProcessToneMap: false)
-            m.color = .init(tint: NSColor(rgb: b.center.z < 0 ? [0.66,0.85,1] : [1,0.75,0.84]))
-            m.blending = .transparent(opacity: .init(floatLiteral: 0.12 + u*0.25))
-            m.faceCulling = .none
-            m.writesDepth = false
-            let e = ModelEntity(mesh: drop, materials: [m])
-            e.scale = [0.002 + 0.002*u, 0.053 + u*0.076, 0.002 + 0.002*u]
-            e.orientation = simd_quatf(angle: 0.13 + 0.07*u, axis: [0.8,0,0.6])
-            motion.addChild(e)
-            movers.append((b,e))
-        }
+        let field = try StreetRain(drops:boxes.enumerated().compactMap { index, box in
+            guard box.phase == "C", box.id.hasPrefix("rain") else { return nil }
+            return (index,box.center)
+        })
+        motion.addChild(field.root)
+        rain = field
     }
 
     private var wisps: [(Entity, V, Float)] = []
@@ -567,12 +555,12 @@ private enum StreetError: Error {
     }
 
     func apply(_ t: Float) {
+        rain?.apply(t)
         if isBaked && !market { animateAtmosphere(t) }
         for (b,e) in movers {
             var p = b.center
             if b.id.hasPrefix("rain") {
-                p.y = 0.1 + (p.y - 0.1 + 1000 - 7.6*t).truncatingRemainder(dividingBy: 5)
-                if isBaked { p.z += (b.center.y - p.y) * 0.11 }
+                p = StreetRain.position(b.center,time:t)
             } else if b.id.hasPrefix("steam") {
                 p.y += 0.32 * sin(t + p.x)
             } else if b.id.hasPrefix("taxi") {

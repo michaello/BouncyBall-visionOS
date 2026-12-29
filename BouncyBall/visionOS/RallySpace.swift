@@ -71,6 +71,7 @@ final class RallyCourt {
     func toggleMissReplay() {
         guard lastMiss != nil, playing, mode != .friend else { return }
         replayBegan = replayBegan == nil ? now : nil
+        pendingVisual = nil
         capture = .init()
         pending = 0
         lastTap = nil
@@ -122,6 +123,7 @@ final class RallyCourt {
     @ObservationIgnored private var lastHand = 0.0
     @ObservationIgnored private var previous: TableTennisPose?
     @ObservationIgnored private var ball = SIMD3<Float>(-1,0.34,0)
+    @ObservationIgnored private var pendingVisual: (frame:LocalMatch.Snapshot,paddle:TableTennisPose,visible:Bool)?
     @ObservationIgnored private var monitorUpdate: EventSubscription?
     @ObservationIgnored private var monitorPaddle: SIMD3<Float>?
     private var now: Double { CACurrentMediaTime() }
@@ -203,6 +205,7 @@ final class RallyCourt {
                 if tick-old > 0.05 { self.log.event("scene_stall",["gap_ms":(tick-old)*1000]) }
             }
             self.lastSceneUpdate = tick
+            self.presentScene(time:tick)
             guard RallyMonitor.shared.connected else { return }
             RallyMonitor.shared.room(self, frame: practice?.snapshot ?? room?.snapshot, paddle: monitorPaddle)
         }
@@ -236,7 +239,7 @@ final class RallyCourt {
                 let street = try await Street(spec, folder, market: true)
                 street.root.addChild(market.root)
                 let initial = SIMD3<Float>(-1.89,1.59,0)
-                let firstGPU = try market.update(eye: initial, time: 0)
+                let firstGPU = try await market.update(eye: initial, time: 0)
                 log.event("market_loaded",["initial_wet_gpu_ms":firstGPU,"splat_count":Double(market.splatCount)])
                 var last: Float = -1
                 updateMarket = { [weak self, weak street] time in
@@ -248,16 +251,14 @@ final class RallyCourt {
                         let p = anchor.originFromAnchorTransform.columns.3
                         eye = street.root.convert(position: [p.x,p.y,p.z], from: nil)
                     }
-                    do {
-                        let started = self.now
-                        let gpu = try market.update(eye: eye, time: time)
-                        self.log.sample("wet_update_ms",(self.now-started)*1000)
-                        if gpu>0 { self.log.sample("wet_gpu_ms",gpu) }
+                    let started = self.now
+                    let submitted = market.updateLive(eye:eye,time:time) { [log=self.log] gpu in
+                        log.sample("wet_gpu_ms",gpu)
                     }
-                    catch {
-                        self.log.event("reflection_failed",["code":Double((error as NSError).code)])
-                        print("Market reflection update stopped",error)
-                        self.updateMarket = nil
+                    if submitted {
+                        self.log.sample("wet_submit_ms",(self.now-started)*1000)
+                    } else if market.wet != nil {
+                        self.log.sample("wet_busy_skip",1)
                     }
                 }
                 return street
@@ -398,6 +399,7 @@ final class RallyCourt {
 
     func stop() {
         capture = .init()
+        pendingVisual = nil
         lastMiss = nil
         replayBegan = nil
         if let startedAt {
@@ -462,7 +464,6 @@ final class RallyCourt {
                 resetSwing()
                 log.event("hand_timeout")
             }
-            if active && practice == nil && room?.snapshot == nil { showIdlePaddle() }
             log.sample("simulation_gap_ms",(t-last)*1000)
             if t-last>0.1 {
                 resetSwing()
@@ -471,13 +472,8 @@ final class RallyCourt {
             }
             bank += min(t-last,0.1)
             last = t
-            let atmosphereTime = Float(t.truncatingRemainder(dividingBy: 600))
-            venue?.apply(atmosphereTime)
-            #if HK_MARKET
-            updateMarket?(atmosphereTime)
-            #endif
             var steps = 0
-            if replayIfNeeded(time:t) {
+            if replayBegan != nil {
                 bank = 0
                 continue
             }
@@ -704,7 +700,24 @@ final class RallyCourt {
                 status += " · New game in 2.5 s"
             }
         }
-        var renderedBall = TableTennisPose(position:p)
+        pendingVisual = (frame,display,visible)
+    }
+
+    // Physics may catch up multiple times per display update. Publish only the
+    // newest state and animate the environment once per RealityKit frame.
+    private func presentScene(time: Double) {
+        let atmosphere = Float(time.truncatingRemainder(dividingBy:600))
+        venue?.apply(atmosphere)
+        #if HK_MARKET
+        updateMarket?(atmosphere)
+        #endif
+        if replayIfNeeded(time:time) { return }
+        guard let (frame,display,visible) = pendingVisual else {
+            if active && practice == nil && room?.snapshot == nil { showIdlePaddle() }
+            return
+        }
+        pendingVisual = nil
+        var renderedBall = TableTennisPose(position:frame.position)
         if mode == .wall, let practice { renderedBall.orientation = practice.wallOrientation.vector }
         // Keep the visible ball on the current clock while waiting for measured
         // hand samples. This copy cannot score points or advance the real ball.
@@ -717,8 +730,9 @@ final class RallyCourt {
             renderedBall.position = preview.position
             renderedBall.orientation = preview.orientation.vector
         }
-        scene?.apply(.init(time:time,ball:renderedBall,leftPaddle:display,
-                          leftPaddleVisible:visible,rightPaddleVisible:false))
+        let fresh = hand && !trial && time-lastHand < 0.09 ? handPose : nil
+        scene?.apply(.init(time:time,ball:renderedBall,leftPaddle:fresh ?? display,
+                          leftPaddleVisible:fresh != nil || (visible && (!hand || trial)),rightPaddleVisible:false))
     }
 
     private func reliable(_ hand: HandAnchor) -> Bool {
